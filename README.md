@@ -20,11 +20,20 @@ A crossword tile word game that runs as a Claude artifact. Place lettered tiles 
 
 | File | What it is |
 |---|---|
-| `index.html` | The whole game: UI, move engine (in a Web Worker), Claude opponent, online sync |
+| `index.html` | Page markup. It loads the CSS and scripts below. |
+| `css/app.css` | Styles: system colors, the six table scenes, iOS controls, board, tiles, sheets and effects |
+| `js/engine.js` | Rules, scoring, dictionary and move generation. It runs on the page, inside the background worker that finds Claude's moves, and in Node for tests. |
+| `js/core.js` | Shared helpers, dates, worker and dictionary loading, themes, sheets/alerts/banners, settings |
+| `js/fx.js` | Tile sounds, chimes, haptics, confetti, fireworks and score celebrations |
+| `js/online.js` | Identity, cloud stats, access checks, leaderboards and online multiplayer |
+| `js/app.js` | Navigation, home, game state, board, Claude opponent, moves, daily board, input and start-up |
 | `words.txt` | 170,303 words. Uppercase lines are the "common" tier that Claude and the daily board use. |
 | `thumb.jpg` | 1200×630 link-preview image |
+| `tests/` | Engine tests (Node) and a browser smoke test (Playwright) |
 | `LICENSE` | MIT License for the game code |
 | `licenses/` | License notices for the word list sources |
+
+The scripts are plain `<script>` tags that share one global scope, with no modules and no build step. Load order matters: `engine`, `core`, `fx`, `online`, then `app`, which starts the game.
 
 ## Running locally
 
@@ -34,6 +43,28 @@ python3 -m http.server 8765
 ```
 
 Locally there's no `window.claude`, so Claude falls back to the built-in opponent and online play and leaderboards are off. Those need the claude.ai artifact runtime.
+
+## Tests
+
+```sh
+node tests/engine.test.js   # dictionary, move generation, scoring, daily board (no dependencies)
+node tests/smoke.test.js    # plays the game in Chromium with a simulated claude.ai runtime
+```
+
+The smoke test needs Playwright with Chromium (`npm i -D playwright && npx playwright install chromium`). It checks:
+
+- Playing a word celebrates it, and Claude answers.
+- Two bad words lose the turn.
+- Bonus-square popups explain each square.
+- Claude's messages don't move the board, and the history opens.
+- Online create, join and sync work, and old games are cleaned up.
+- Rude names are refused, and rude leaderboard names show as "Player".
+- Visitors without save access get a clear message.
+- The game works with no claude.ai runtime.
+
+## Updating the artifact
+
+Upload `index.html`, `css/`, `js/`, `words.txt` and `thumb.jpg` with their folder paths kept.
 
 ## Artifact capabilities
 

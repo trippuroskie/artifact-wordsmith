@@ -1,0 +1,72 @@
+/* Wordsmith core: shared helpers, dates, the worker and dictionary, themes, sheets/alerts/banners, settings. */
+const S=shared();
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem('tw.'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('tw.'+k,JSON.stringify(v))}catch{}}};
+const coord=i=>'ABCDEFGHIJKLMNO'[i%15]+(1+(i/15|0));
+const COLORS=['#ff9500','#007aff','#34c759','#af52de'];
+const CLAUDE='#d97757';
+const claudeAv='<svg viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M12 2l1.6 6.2L19 5l-3.2 5.4L22 12l-6.2 1.6L19 19l-5.4-3.2L12 22l-1.6-6.2L5 19l3.2-5.4L2 12l6.2-1.6L5 5l5.4 3.2z"/></svg>';
+const avatar=(c,t,svg)=>`<div class="av" style="background:${c}">${svg||esc((t||'?')[0].toUpperCase())}</div>`;
+const CHEV='<svg class="chev" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2"><path d="m1 1 6 6-6 6"/></svg>';
+
+/* ---------- dates ---------- */
+const dstr=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const today=()=>dstr(new Date());
+const yesterday=()=>{const d=new Date();d.setDate(d.getDate()-1);return dstr(d)};
+const dayNo=s=>{const [y,m,d]=s.split('-').map(Number);return Math.round((new Date(y,m-1,d)-new Date(2026,11,1))/864e5)+1};
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0};
+
+/* ---------- worker & dictionary ---------- */
+const worker=new Worker(URL.createObjectURL(new Blob([`const S=(${shared})();(${workerMain})(S);`],{type:'text/javascript'})));
+let rid=0;const waits=new Map();
+worker.onmessage=e=>{const w=waits.get(e.data.id);if(!w)return;waits.delete(e.data.id);e.data.err?w.rej(new Error(e.data.err)):w.res(e.data.res)};
+const rawCall=(type,data)=>new Promise((res,rej)=>{const id=++rid;waits.set(id,{res,rej});worker.postMessage({id,type,...data})});
+const bar=$('load');
+const dict=(async()=>{
+  const r=await fetch('words.txt');if(!r.ok)throw new Error('no words');
+  const total=+r.headers.get('content-length')||1700000;const rd=r.body.getReader();let got=0;const parts=[];
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;bar.style.width=Math.min(90,got/total*90)+'%'}
+  const text=new TextDecoder().decode(await new Blob(parts).arrayBuffer());
+  await rawCall('load',{text});bar.style.width='100%';setTimeout(()=>bar.style.opacity=0,300);return true;
+})();
+dict.catch(()=>toast('The word list could not load. Reload to try again.',6000));
+const call=async(t,d)=>{await dict;return rawCall(t,d)};
+
+/* ---------- themes ---------- */
+const SCENES=[['walnut','Walnut'],['midnight','Midnight'],['marble','Marble'],['matcha','Tea house'],['seaside','Seaside'],['diner','Diner']];
+let scene=LS.get('scene',matchMedia('(prefers-color-scheme: dark)').matches?'midnight':'walnut');
+const setScene=s=>{scene=s;document.documentElement.dataset.scene=s;LS.set('scene',s)};
+setScene(scene);
+
+/* ---------- sheets, alerts, banners ---------- */
+const X='<svg viewBox="0 0 12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 1l10 10M11 1 1 11"/></svg>';
+let onClose=null;
+function sheet(title,html,close){
+  $('layer').innerHTML=`<div class="scrim" id="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="grab"></div><div class="shead"><h2>${esc(title)}</h2><button class="x" data-close aria-label="Close">${X}</button></div><div id="sbody">${html}</div></div></div>`;
+  onClose=close||null;const f=$('sbody').querySelector('input,button');f&&f.focus({preventScroll:true});
+}
+function alertBox(title,msg,buttons){
+  $('layer').innerHTML=`<div class="scrim center" id="scrim"><div class="alert" role="alertdialog" aria-modal="true"><h4>${esc(title)}</h4><p>${esc(msg)}</p><div class="ab">${buttons.map((b,i)=>`<button data-ab="${i}" style="${b.red?'color:var(--red)':''}">${esc(b.t)}</button>`).join('')}</div></div></div>`;
+  onClose=null;$('layer').querySelectorAll('[data-ab]').forEach(b=>b.onclick=()=>{closeSheet(true);const fn=buttons[+b.dataset.ab].fn;fn&&fn()});
+  $('layer').querySelector('[data-ab]:last-child').focus();
+}
+const isOpen=()=>!!$('scrim');
+function closeSheet(silent){$('layer').innerHTML='';const c=onClose;onClose=null;if(!silent&&c)c()}
+$('layer').addEventListener('click',e=>{if(e.target.closest('[data-close]')||e.target.id==='scrim')closeSheet()});
+let toastT;function toast(t,ms=2600){let b=document.querySelector('.banner');if(!b){b=document.createElement('div');b.className='banner';b.setAttribute('role','status');document.body.appendChild(b)}b.textContent=t;clearTimeout(toastT);toastT=setTimeout(()=>b.remove(),ms)}
+function copyText(t,btn){const done=()=>{if(btn){const o=btn.textContent;btn.textContent='Copied';setTimeout(()=>btn.textContent=o,1600)}toast('Copied. Paste it into a text or chat.')};
+  const fallback=()=>{const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch{toast('Select the text and copy it')}ta.remove()};
+  try{navigator.clipboard.writeText(t).then(done,fallback)}catch{fallback()}}
+function popScore(txt,el){const r=el.getBoundingClientRect();const p=document.createElement('div');p.className='popn';p.textContent=txt;p.style.left=(r.left+r.width/2-30)+'px';p.style.top=(r.top-10)+'px';document.body.appendChild(p);setTimeout(()=>p.remove(),1300)}
+function tileHTML(l,blank,cls='',attrs=''){return `<div class="tile ${blank?'blank ':''}${cls}" ${attrs}><b>${l==='?'?'':esc(l)}</b>${blank||l==='?'?'':`<i>${S.VAL[l]}</i>`}</div>`}
+
+/* ---------- settings sheet ---------- */
+$('btnSettings').onclick=()=>{
+  sheet('Settings',`<div class="sechead" style="margin-top:4px">Table theme</div><div class="themes">${SCENES.map(([k,n])=>`<button class="sw" data-scene="${k}" aria-pressed="${k===scene}"><div class="pv"><div><i style="background:var(--tw)"></i><i style="background:var(--dw)"></i><i style="background:var(--tl)"></i><i style="background:var(--dl)"></i><i style="background:linear-gradient(160deg,var(--tile1),var(--tile2));box-shadow:0 1px 0 var(--edge)"></i><i style="background:var(--cell)"></i></div></div>${n}</button>`).join('')}</div>
+  <div class="sechead">General</div><div class="group"><label class="rowi"><span class="in"><span class="t">Sounds</span><input type="checkbox" class="switch" id="sSound" ${soundOn?'checked':''}></span></label><label class="rowi"><span class="in"><span class="t">Name</span><input type="text" id="sNick" maxlength="16" placeholder="Add a name" value="${esc(me.nick)}"></span></label></div>
+  <div class="secfoot">Your name appears on leaderboards and in online games.</div>`);
+  $('sbody').querySelectorAll('.sw').forEach(b=>b.onclick=()=>{setScene(b.dataset.scene);$('sbody').querySelectorAll('.sw').forEach(x=>x.setAttribute('aria-pressed',x===b))});
+  $('sSound').onchange=e=>{soundOn=e.target.checked;LS.set('sound',soundOn);clack()};
+  $('sNick').onchange=e=>{if(setNick(e.target.value,e.target)){renderHome();loadLB()}};
+};
