@@ -23,6 +23,7 @@ A crossword tile word game that runs as a Claude artifact. Place lettered tiles 
 | `index.html` | The whole game: UI, move engine (in a Web Worker), Claude opponent, online sync |
 | `words.txt` | 170,303 words. Uppercase lines are the "common" tier that Claude and the daily board use. |
 | `thumb.jpg` | 1200×630 link-preview image |
+| `LICENSE` | MIT License for the game code |
 | `licenses/` | License notices for the word list sources |
 
 ## Running locally
@@ -57,3 +58,9 @@ Visitors who can't save shared data still get Claude, the daily board and pass a
 - A handful of everyday additions: ew, ok, qi, za, ki, oi, po, te.
 
 Profanity and slurs were removed from the common tier with the help of the `naughty-words` list (CC BY 4.0). No part of that list is included here.
+
+## License
+
+The game code (`index.html`) and `thumb.jpg` are under the [MIT License](LICENSE).
+
+`words.txt` keeps the terms of its sources: ENABLE is public domain, and SCOWL's notice is in [`licenses/SCOWL-Copyright.txt`](licenses/SCOWL-Copyright.txt). The SCOWL terms are also permissive, but they require keeping that notice with any copy of the list.
