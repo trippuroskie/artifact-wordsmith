@@ -65,8 +65,8 @@ function tileHTML(l,blank,cls='',attrs=''){return `<div class="tile ${blank?'bla
 $('btnSettings').onclick=()=>{
   sheet('Settings',`<div class="sechead" style="margin-top:4px">Table theme</div><div class="themes">${SCENES.map(([k,n])=>`<button class="sw" data-scene="${k}" aria-pressed="${k===scene}"><div class="pv"><div><i style="background:var(--tw)"></i><i style="background:var(--dw)"></i><i style="background:var(--tl)"></i><i style="background:var(--dl)"></i><i style="background:linear-gradient(160deg,var(--tile1),var(--tile2));box-shadow:0 1px 0 var(--edge)"></i><i style="background:var(--cell)"></i></div></div>${n}</button>`).join('')}</div>
   <div class="sechead">General</div><div class="group"><label class="rowi"><span class="in"><span class="t">Sounds</span><input type="checkbox" class="switch" id="sSound" ${soundOn?'checked':''}></span></label><label class="rowi"><span class="in"><span class="t">Name</span><input type="text" id="sNick" maxlength="16" placeholder="Add a name" value="${esc(me.nick)}"></span></label></div>
-  <div class="secfoot">Your name appears on leaderboards and in online games.</div>`);
+  <div class="secfoot">Your name appears in your games and in what you share. It stays on this device.</div>`);
   $('sbody').querySelectorAll('.sw').forEach(b=>b.onclick=()=>{setScene(b.dataset.scene);$('sbody').querySelectorAll('.sw').forEach(x=>x.setAttribute('aria-pressed',x===b))});
   $('sSound').onchange=e=>{soundOn=e.target.checked;LS.set('sound',soundOn);clack()};
-  $('sNick').onchange=e=>{if(setNick(e.target.value,e.target)){renderHome();loadLB()}};
+  $('sNick').onchange=e=>{setNick(e.target.value);renderHome()};
 };

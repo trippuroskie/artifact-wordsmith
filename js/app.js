@@ -2,7 +2,7 @@
 /* ---------- tabs & navigation ---------- */
 let tab='play',screen='home';
 const TITLES={play:'Wordsmith',daily:'Daily',stats:'Stats'};
-function showTab(t){tab=t;['play','daily','stats'].forEach(k=>{$('tab-'+k).hidden=k!==t});$('tabbar').querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));scrollTo(0,0);navScroll();if(t!=='play')loadLB()}
+function showTab(t){tab=t;['play','daily','stats'].forEach(k=>{$('tab-'+k).hidden=k!==t});$('tabbar').querySelectorAll('button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));scrollTo(0,0);navScroll()}
 $('tabbar').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)showTab(b.dataset.tab)};
 $('streak').onclick=()=>{if(screen==='game')return;showTab('daily')};
 $('rowDaily').onclick=()=>showTab('daily');
@@ -30,14 +30,14 @@ function renderHome(){
   let w='';for(let k=6;k>=0;k--){const x=new Date();x.setDate(x.getDate()-k);const ds=dstr(x),on=me.dailyHist&&me.dailyHist[ds]!=null;w+=`<div>${x.toLocaleDateString(undefined,{weekday:'narrow'})}<i class="${on?'on':''} ${k===0?'today':''}">${x.getDate()}</i></div>`}
   $('week').innerHTML=w;
   const sv=LS.get('game',null);
-  if(sv&&!sv.over&&sv.mode!=='daily'){$('contWrap').hidden=false;$('contTitle').textContent=sv.mode==='claude'?`vs Claude, ${sv.diff}`:sv.mode==='online'?`Online game ${sv.code}`:'Pass and play';
-    $('contSub').textContent=sv.mode==='online'?'Rejoin your friends':sv.players.map(p=>`${p.name} ${p.score}`).join(' · ')}else $('contWrap').hidden=true;
+  if(sv&&!sv.over&&(sv.mode==='claude'||sv.mode==='local')){$('contWrap').hidden=false;$('contTitle').textContent=sv.mode==='claude'?`vs Claude, ${sv.diff}`:'Pass and play';
+    $('contSub').textContent=sv.players.map(p=>`${p.name} ${p.score}`).join(' · ')}else $('contWrap').hidden=true;
 }
 
 /* ---------- game state ---------- */
-let st=null,tray=[],pending=[],selected=null,cursor=null,hint=null,busy=false,tid=0,unsub=null,previewSeq=0,lastValid=null;
-const viewer=()=>{if(!st)return -1;if(st.mode==='claude'||st.mode==='daily')return 0;if(st.mode==='local')return st.turn;return st.players.findIndex(p=>p.uid===uid)};
-const myTurn=()=>st&&!st.over&&!busy&&st.status!=='lobby'&&st.turn===viewer()&&(st.mode!=='local'||st.reveal)&&!(st.mode==='daily'&&st.done);
+let st=null,tray=[],pending=[],selected=null,cursor=null,hint=null,busy=false,tid=0,previewSeq=0,lastValid=null;
+const viewer=()=>{if(!st)return -1;return st.mode==='local'?st.turn:0};
+const myTurn=()=>st&&!st.over&&!busy&&st.turn===viewer()&&(st.mode!=='local'||st.reveal)&&!(st.mode==='daily'&&st.done);
 function draw(rack,bag){while(rack.length<7&&bag.length)rack.push(bag.pop())}
 function newGame(mode,opts={}){
   const bag=S.newBag();
@@ -47,9 +47,9 @@ function newGame(mode,opts={}){
   tray=[];pending=[];openGame();
   if(mode==='claude')say(pickLine('hello'));
 }
-function gameTitle(){return st.mode==='claude'?`vs Claude · ${st.diff[0].toUpperCase()+st.diff.slice(1)}`:st.mode==='online'?`Game ${st.code}`:st.mode==='local'?'Pass and play':`Daily #${dayNo(st.date)}`}
+function gameTitle(){return st.mode==='claude'?`vs Claude · ${st.diff[0].toUpperCase()+st.diff.slice(1)}`:st.mode==='local'?'Pass and play':`Daily #${dayNo(st.date)}`}
 function openGame(){screen='game';$('tabs').hidden=true;$('game').hidden=false;$('back').hidden=false;document.body.classList.add('ingame');$('navTitle').textContent=gameTitle();$('navTitle').classList.add('on');scrollTo(0,0);navScroll();buildGrid();syncTray(true);render();save()}
-function goHome(){if(unsub){unsub();unsub=null}if(st&&st.mode==='online')try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+function goHome(){
   screen='home';hint=null;cursor=null;$('game').hidden=true;$('tabs').hidden=false;$('back').hidden=true;document.body.classList.remove('ingame');save();renderHome();showTab(tab)}
 $('back').onclick=goHome;
 function save(){if(st&&st.mode!=='daily')LS.set('game',st)}
@@ -102,7 +102,6 @@ function renderRack(){
   const free=tray.filter(t=>!pending.some(p=>p.id===t.id));
   let h='';for(let k=0;k<7;k++){const t=free[k];h+=`<div class="slot" data-slot="${k}">${t?tileHTML(t.l,false,selected===t.id?'sel':'',`data-tid="${t.id}" tabindex="0" role="button" aria-label="Tile ${t.l==='?'?'blank':t.l}"`):''}</div>`}
   if(st.mode==='local'&&!st.reveal&&!st.over)h+=`<button class="cover" id="reveal">${esc(st.players[st.turn].name)}\u2019s turn<small>Tap to show your tiles</small></button>`;
-  else if(st.mode==='online'&&viewer()<0)h+=`<div class="cover">You\u2019re watching this game</div>`;
   $('rack').innerHTML=h;
   const rv=$('reveal');if(rv)rv.onclick=()=>{st.reveal=true;render();preview()};
 }
@@ -114,14 +113,16 @@ function renderButtons(){
   $('aSwap').disabled=!can||st.bag.length<7;$('aPass').disabled=!can;
   $('aRecall').disabled=!pending.length;
 }
+/* ---------- tile bag ---------- */
+function bagChip(){const n=st.bag.length,cls=n===0?'empty':n<=7?'low':'';
+  return `<div class="bagchip ${cls}" id="bagChip" role="status" aria-label="${n?n+' tiles left in the bag':'The bag is empty'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8h10l1.6 11.2a1.5 1.5 0 0 1-1.5 1.8H6.9a1.5 1.5 0 0 1-1.5-1.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><b>${n}</b><small>${n===0?'empty':'left'}</small></div>`}
 function renderSide(){
   const v=viewer();
   if(st.mode==='daily')$('scores').innerHTML=`<div class="pl"><div class="av" style="background:var(--red)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16"/></svg></div><div><div class="sc" style="font-size:17px">Daily board #${dayNo(st.date)}</div><div class="nm">${st.done?`You scored ${me.dailyScore} of ${st.max}`:'Find the best play you can. One submission.'}</div></div></div>`;
-  else $('scores').innerHTML=st.players.map((p,i)=>`<div class="pl ${i===st.turn&&!st.over&&st.status!=='lobby'?'on':''}">${avatar(p.claude?CLAUDE:COLORS[i],p.name,p.claude?claudeAv:'')}<div><div class="nm">${esc(p.name)}${i===v&&st.mode==='online'?' (you)':''}</div><div class="sc">${p.score}</div></div></div>`).join('');
+  else $('scores').innerHTML=st.players.map((p,i)=>`<div class="pl ${i===st.turn&&!st.over?'on':''}">${avatar(p.claude?CLAUDE:COLORS[i],p.name,p.claude?claudeAv:'')}<div><div class="nm">${esc(p.name)}</div><div class="sc">${p.score}</div></div></div>`).join('')+bagChip();
   $('bagN').textContent=st.mode==='daily'?'Your play':`Moves · ${st.bag.length} tiles in the bag`;
   $('log').innerHTML=st.log.slice().reverse().map(e=>`<li><span>${esc(st.players[e.p]?.name||'')}</span><span style="color:var(--label2)">${esc(e.w)}</span><b>${e.pts}</b></li>`).join('')||`<li style="color:var(--label2)">${st.mode==='daily'?'Tip: tap a square, then type to place tiles fast.':'No moves yet. The first word must cover the star.'}</li>`;
   $('chatWrap').hidden=st.mode!=='claude';
-  renderLobby();
 }
 
 /* ---------- Claude ---------- */
@@ -203,9 +204,9 @@ function applyPlay(pi,pl,res){
   const w=res.words[0].w;st.log.push({p:pi,w:w+(res.bingo?' (all 7)':''),pts:res.score});
   if(!st.best[pi]||res.score>st.best[pi].pts)st.best[pi]={w,pts:res.score};
   st.passes=0;st.last=pl.map(t=>t.i);
-  const isHuman=!p.claude&&(st.mode==='claude'||(st.mode==='online'&&pi===viewer()));
+  const isHuman=!p.claude&&st.mode==='claude';
   if(isHuman&&res.score>me.bestPts){me.bestPts=res.score;me.bestWord=w;saveMe()}
-  const mine=!p.claude&&(st.mode==='claude'||st.mode==='local'||(st.mode==='online'&&pi===viewer()));
+  const mine=!p.claude;
   clack(pl.length);if(res.bingo&&!mine){chime();confetti()}
   if(!p.rack.length&&!st.bag.length)endGame(pi);else nextTurn();
   finishTurn(st.last,cells[pl[0].i],mine?null:res.score);
@@ -214,14 +215,14 @@ function applyPlay(pi,pl,res){
 function finishTurn(drop,el,pts){
   pending=[];hint=null;cursor=null;typed.length=0;syncTray(true);render(drop);preview();
   if(el&&pts!=null)popScore('+'+pts,el);
-  save();pushOnline();
+  save();
   if(!st.over&&st.mode==='claude'&&st.players[st.turn].claude)setTimeout(claudeTurn,250);
 }
 function nextTurn(){st.turn=(st.turn+1)%st.players.length;if(st.mode==='local')st.reveal=false}
 function doPass(pi){st.log.push({p:pi,w:'passed',pts:0});st.passes++;afterScoreless()}
 function doForfeit(pi){st.log.push({p:pi,w:'lost turn',pts:0});st.passes++;afterScoreless()}
 const MAX_BAD=2;let strikes={k:'',n:0};
-function turnKey(){return st?st.log.length+':'+st.turn+':'+(st.code||st.mode):''}
+function turnKey(){return st?st.log.length+':'+st.turn+':'+st.mode:''}
 function badUsed(){return strikes.k===turnKey()?strikes.n:0}
 function doSwap(pi,letters){const p=st.players[pi];for(const l of letters){const k=p.rack.indexOf(l);if(k>=0)p.rack.splice(k,1)}draw(p.rack,st.bag);st.bag.push(...letters);S.shuffle(st.bag);st.log.push({p:pi,w:`swapped ${letters.length}`,pts:0});st.passes++;afterScoreless()}
 function afterScoreless(){clack(1,.7);st.last=[];if(st.passes>=st.players.length*2)endGame(-1);else nextTurn();finishTurn([],null,null)}
@@ -255,7 +256,7 @@ function shareGame(){
   const v=viewer(),p=st.players;
   if(st.mode==='claude'){const y=p[0].score,c=p[1].score,b=st.best[0];return `Wordsmith vs Claude (${st.diff})\n${y>c?'\uD83C\uDFC6 I beat Claude':y<c?'Claude beat me':'Tied with Claude'} ${y}\u2013${c}${b?`\nBest word: ${b.w} for ${b.pts}`:''}${curStreak()?`\n\uD83D\uDD25 ${curStreak()}-day daily streak`:''}`}
   const ps=p.map((x,i)=>({...x,i})).sort((a,b)=>b.score-a.score);
-  return `Wordsmith ${st.mode==='online'?'online':'table'} game\n${ps.map((x,k)=>`${['\uD83E\uDD47','\uD83E\uDD48','\uD83E\uDD49','4.'][k]} ${x.name} ${x.score}`).join('\n')}${st.best[v]?`\nMy best word: ${st.best[v].w} for ${st.best[v].pts}`:''}`;
+  return `Wordsmith table game\n${ps.map((x,k)=>`${['\uD83E\uDD47','\uD83E\uDD48','\uD83E\uDD49','4.'][k]} ${x.name} ${x.score}`).join('\n')}${st.best[v]?`\nMy best word: ${st.best[v].w} for ${st.best[v].pts}`:''}`;
 }
 
 /* ---------- pending tiles & preview ---------- */
@@ -361,7 +362,7 @@ $('playLocal').onclick=()=>{
 };
 $('playClaude').onclick=()=>newGame('claude');
 $('playDaily').onclick=openDaily;
-$('contBtn').onclick=()=>{const sv=LS.get('game',null);if(!sv)return;if(sv.mode==='online'){joinOnline(sv.code);return}st=sv;tray=[];pending=[];openGame();preview();if(st.mode==='claude'){say(pickLine('mid'));if(st.players[st.turn].claude&&!st.over)setTimeout(claudeTurn,400)}};
+$('contBtn').onclick=()=>{const sv=LS.get('game',null);if(!sv||(sv.mode!=='claude'&&sv.mode!=='local'))return;st=sv;tray=[];pending=[];openGame();preview();if(st.mode==='claude'){say(pickLine('mid'));if(st.players[st.turn].claude&&!st.over)setTimeout(claudeTurn,400)}};
 $('shareStats').onclick=e=>copyText(`My Wordsmith stats\n\uD83D\uDD25 ${curStreak()}-day streak (best ${me.maxStreak})\n\uD83C\uDFC6 ${me.cWins} wins vs Claude in ${me.cGames} games\n\u2B50 Best game ${me.high}${me.bestWord?` · best word ${me.bestWord} (${me.bestPts})`:''}`,e.target);
 
 
@@ -434,12 +435,10 @@ document.addEventListener('keydown',e=>{
 $('rack').addEventListener('keydown',e=>{const t=e.target.closest('[data-tid]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();tapTile(t.dataset.tid,false)}});
 
 /* ---------- boot ---------- */
-renderHero();renderHome();loadLB();navScroll();
+renderHero();renderHome();navScroll();
 const hot=window.claude&&window.claude.hot;
 function start(data){
-  if(data&&data.screen==='game'&&data.game&&data.game.mode!=='daily'&&data.game.mode!=='online'){st=data.game;tray=[];pending=[];openGame();preview();if(st.mode==='claude'){say(pickLine('mid'));if(st.players[st.turn].claude&&!st.over)setTimeout(claudeTurn,400)}}
-  const h=(location.hash||'').match(/^#join-([A-Z]{4})$/i);if(h)pendingJoin=h[1].toUpperCase();
+  if(data&&data.screen==='game'&&data.game&&(data.game.mode==='claude'||data.game.mode==='local')){st=data.game;tray=[];pending=[];openGame();preview();if(st.mode==='claude'){say(pickLine('mid'));if(st.players[st.turn].claude&&!st.over)setTimeout(claudeTurn,400)}}
 }
-try{hot&&hot.snapshot&&hot.snapshot(()=>({screen,game:st&&st.mode!=='online'&&st.mode!=='daily'?st:null}))}catch{}
+try{hot&&hot.snapshot&&hot.snapshot(()=>({screen,game:st&&st.mode!=='daily'?st:null}))}catch{}
 if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data||{});
-initCloud();

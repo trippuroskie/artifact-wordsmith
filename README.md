@@ -7,9 +7,8 @@ A crossword tile word game that runs as a Claude artifact. Place lettered tiles 
 ## Features
 
 - **Play Claude** at three levels (casual, balanced, ruthless). Claude picks its move from the engine's candidates and chats about the game. Without Claude available, it falls back to a local opponent.
-- **Online games** with up to 4 friends, joined with a 4-letter code.
-- **Pass and play** on one device.
-- **Daily board**: one rack, one shot, with streaks, a leaderboard and Wordle-style share text.
+- **Pass and play** for 2 to 4 players on one device, with each player's tiles hidden until they tap.
+- **Daily board**: one rack, one shot, with streaks and Wordle-style share text.
 - **Six table themes**: walnut, midnight, marble, matcha, seaside, diner.
 - **iOS-style interface**: tab bar, bottom sheets, alerts and banners.
 - **Words are checked only when you press Play.** Two bad words in a turn and you lose that turn.
@@ -25,7 +24,7 @@ A crossword tile word game that runs as a Claude artifact. Place lettered tiles 
 | `js/engine.js` | Rules, scoring, dictionary and move generation. It runs on the page, inside the background worker that finds Claude's moves, and in Node for tests. |
 | `js/core.js` | Shared helpers, dates, worker and dictionary loading, themes, sheets/alerts/banners, settings |
 | `js/fx.js` | Tile sounds, chimes, haptics, confetti, fireworks and score celebrations |
-| `js/online.js` | Identity, cloud stats, access checks, leaderboards and online multiplayer |
+| `js/stats.js` | The player's name, stats, daily results and streak, saved on the device |
 | `js/app.js` | Navigation, home, game state, board, Claude opponent, moves, daily board, input and start-up |
 | `words.txt` | 170,303 words. Uppercase lines are the "common" tier that Claude and the daily board use. |
 | `thumb.jpg` | 1200×630 link-preview image |
@@ -33,7 +32,7 @@ A crossword tile word game that runs as a Claude artifact. Place lettered tiles 
 | `LICENSE` | MIT License for the game code |
 | `licenses/` | License notices for the word list sources |
 
-The scripts are plain `<script>` tags that share one global scope, with no modules and no build step. Load order matters: `engine`, `core`, `fx`, `online`, then `app`, which starts the game.
+The scripts are plain `<script>` tags that share one global scope, with no modules and no build step. Load order matters: `engine`, `core`, `fx`, `stats`, then `app`, which starts the game.
 
 ## Running locally
 
@@ -42,7 +41,7 @@ python3 -m http.server 8765
 # open http://localhost:8765/index.html
 ```
 
-Locally there's no `window.claude`, so Claude falls back to the built-in opponent and online play and leaderboards are off. Those need the claude.ai artifact runtime.
+Locally there's no `window.claude`, so Claude falls back to the built-in opponent. Everything else works the same.
 
 ## Tests
 
@@ -57,9 +56,10 @@ The smoke test needs Playwright with Chromium (`npm i -D playwright && npx playw
 - Two bad words lose the turn.
 - Bonus-square popups explain each square.
 - Claude's messages don't move the board, and the history opens.
-- Online create, join and sync work, and old games are cleaned up.
-- Rude names are refused, and rude leaderboard names show as "Player".
-- Visitors without save access get a clear message.
+- The tiles-left counter shows only the number.
+- Pass and play hides each player's tiles until they tap.
+- There are no online games or leaderboards, and the page never asks for shared storage.
+- The daily board locks in, saves on the device, and builds the share text.
 - The game works with no claude.ai runtime.
 
 ## Updating the artifact
@@ -70,15 +70,10 @@ Upload `index.html`, `css/`, `js/`, `words.txt` and `thumb.jpg` with their folde
 
 The page declares these artifact capabilities:
 
-- `db`: shared data. Rules:
-  - `players`: everyone can read; only the owner can write.
-  - `players/{self}`: each person (interact level) writes their own profile and stats.
-  - Game rooms live at `games/{CODE}` under the default rules.
-- `user`: the player's id, and whether they can save shared data.
 - `sample`: asks Claude to choose a move and write a line of chat.
 - `ui`: the page draws its own header.
 
-Visitors who can't save shared data still get Claude, the daily board and pass and play. Their stats stay on their device.
+There is no shared database. Stats, streaks and saved games stay in each player's browser, so the game works the same for every visitor, whatever their access to the page.
 
 ## Word list
 
