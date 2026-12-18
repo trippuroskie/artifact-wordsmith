@@ -15,14 +15,22 @@ function setNick(v,input){v=String(v||'').trim().replace(/\s+/g,' ').slice(0,16)
   if(rudeName(v)){toast('Please pick a different name. Everyone on the leaderboard can see it.',3600);if(input)input.value=me.nick||'';return false}
   me.nick=v;saveMe();return true}
 let canWrite=null;
-const isDenied=e=>/permi|denied|forbid|not allowed|unauthori|403|read.?only|access/i.test(String((e&&(e.code||e.message))||e||''));
+// The store reports a refused write as invalid_argument (there is no permission-denied code). Our bodies are well-formed,
+// so unless the platform told us this viewer may write, treat invalid_argument as "no write access" for this visit.
+const errCode=e=>(e&&e.code)||'unknown';
+const isDenied=e=>(errCode(e)==='invalid_argument'&&canWrite!==true)||errCode(e)==='not_granted'||errCode(e)==='revoked'||/permi|denied|forbid|not allowed|unauthori|403|read.?only/i.test(String((e&&e.message)||''));
+async function dbSet(path,data){
+  try{return await db.doc(path).set(data)}
+  catch(e){if(errCode(e)!=='unavailable'&&errCode(e)!=='unknown')throw e;await new Promise(r=>setTimeout(r,400+Math.random()*600));return db.doc(path).set(data)}
+}
+const errNote=e=>` (${errCode(e)}${e&&e.message?': '+String(e.message).slice(0,80):''})`;
 function noWrite(){canWrite=false;renderAccess()}
 function renderAccess(){const off=canWrite===false;
-  $('onlineFoot').textContent=off?'Online games need access that the page\u2019s owner hasn\u2019t given you yet. Playing Claude, the daily board and pass and play all work.':'Online games and leaderboards need everyone signed in to Claude on this page.';
-  $('lbFoot').textContent=off?'Your stats are saved on this device only. Ask the page\u2019s owner for access to appear on the leaderboard.':'Your name, scores and streak are visible to everyone who can open this page.';
+  $('onlineFoot').textContent=off?'Online games need edit access to this page, and yours is view or comment only. Playing Claude, the daily board and pass and play all work.':'Online games and leaderboards need everyone signed in to Claude on this page.';
+  $('lbFoot').textContent=off?'Your stats are saved on this device only. Ask the page\u2019s owner for edit access to appear on the leaderboard.':'Your name, scores and streak are visible to everyone who can open this page.';
   ['createOnline','joinOnlineRow'].forEach(id=>$(id).classList.toggle('dim',off))}
-function accessAlert(){alertBox('Online play isn\u2019t available',`This page doesn\u2019t let you save shared games yet. Ask the person who shared it to give you access that can interact, then try again. You can still play Claude, the daily board and pass and play.`,[{t:'OK'}])}
-function saveMe(){LS.set('me',me);if(!db||canWrite===false)return;const data={...me,updated:Date.now()};saving=saving.then(()=>db.doc('players/'+uid).set(data)).catch(e=>{if(isDenied(e))noWrite()})}
+function accessAlert(){alertBox('Online play isn\u2019t available',`Your access to this page is view or comment only, so it can\u2019t save shared games. Ask the person who shared it to invite you as an Editor, then reload. You can still play Claude, the daily board and pass and play.`,[{t:'OK'}])}
+function saveMe(){LS.set('me',me);if(!db||canWrite===false)return;const data={...me,updated:Date.now()};saving=saving.then(()=>dbSet('players/'+uid,data)).catch(e=>{if(isDenied(e))noWrite();else console.warn('Stats not saved',e)})}
 async function initCloud(){
   const c=window.claude;if(!c||!c.use)return;
   try{const user=await c.use('user');if(user&&user.id){const id=await user.id();if(id)uid=id}
@@ -91,7 +99,8 @@ async function createOnline(){
   if(!needDb(createOnline))return;
   const code=Array.from({length:4},()=>CODECH[Math.floor(Math.random()*CODECH.length)]).join('');
   const g={mode:'online',code,status:'lobby',host:uid,players:[{uid,name:me.nick,score:0,rack:[]}],board:'.'.repeat(225),bag:[],turn:0,log:[],passes:0,last:[],over:false,hints:0,best:{},created:Date.now(),updated:Date.now(),v:1};
-  try{await db.doc('games/'+code).set(g);subscribe(code);cleanupGames()}catch(e){if(isDenied(e)){noWrite();accessAlert()}else toast('Could not create the game. Check your connection and try again.',4500)}
+  try{await dbSet('games/'+code,g)}catch(e){if(isDenied(e)){noWrite();accessAlert()}else alertBox('Could not create the game','Please try again in a moment.'+errNote(e),[{t:'OK'}]);return}
+  subscribe(code);cleanupGames();
 }
 $('createOnline').onclick=createOnline;
 function joinSheet(pre=''){
@@ -110,10 +119,10 @@ async function joinOnline(code){
     if(!g.players.some(p=>p.uid===uid)){
       if(g.status!=='lobby')toast('That game has already started. You can watch.');
       else if(g.players.length>=4){toast('That game is full');return}
-      else{g.players.push({uid,name:me.nick,score:0,rack:[]});g.v=(g.v||0)+1;g.updated=Date.now();await db.doc('games/'+code).set(g)}
+      else{g.players.push({uid,name:me.nick,score:0,rack:[]});g.v=(g.v||0)+1;g.updated=Date.now();await dbSet('games/'+code,g)}
     }
     subscribe(code);
-  }catch(e){if(isDenied(e)){noWrite();accessAlert()}else toast('Could not join. Check the code and try again.')}
+  }catch(e){if(isDenied(e)){noWrite();accessAlert()}else alertBox('Could not join','Check the code and try again.'+errNote(e),[{t:'OK'}])}
 }
 function subscribe(code){
   if(unsub)unsub();let first=true;
@@ -127,12 +136,12 @@ function subscribe(code){
     else{syncTray(false);if(st.turn!==viewer())pending=[];const ch=prevLast!==st.last.join();render(ch?st.last:[]);if(ch&&st.last.length)clack(st.last.length);$('navTitle').textContent=gameTitle()}
     preview();save();
     if(st.over&&!wasOver){recordStats('online:'+st.code);setTimeout(showEnd,600)}
-  },()=>toast('Lost connection to the game'));
+  },e=>toast('Lost connection to the game'+errNote(e)+'. Reopen it from Home.',5000));
 }
 function pushOnline(){
   if(!st||st.mode!=='online'||!db)return;
   st.v=(st.v||0)+1;
-  db.doc('games/'+st.code).set({...st,updated:Date.now()}).catch(e=>toast(isDenied(e)?'Your move could not be saved: this page doesn\u2019t let you save shared games.':'Your move could not be saved. Check your connection.',4000));
+  dbSet('games/'+st.code,{...st,updated:Date.now()}).catch(e=>{if(isDenied(e)){noWrite();accessAlert()}else toast('Your move could not be saved'+errNote(e),5000)});
 }
 function renderLobby(){
   const el=$('lobby');

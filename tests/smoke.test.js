@@ -12,7 +12,8 @@ const WORDS=new Set(fs.readFileSync(path.join(ROOT,'words.txt'),'utf8').split('\
 const store=new Map();
 function fakeRuntime({uid,can,deny}){
   const call=(op,...a)=>window.__store(op,...a);
-  const den=()=>{if(deny)throw new Error('PERMISSION_DENIED: write not allowed')};
+  let flaky=!!window.__flaky;
+  const den=()=>{if(deny)throw {code:'invalid_argument',message:'write rejected'};if(flaky){flaky=false;throw {code:'unavailable',message:'try again'}}};
   const mk=(id,d)=>({id,exists:d!=null,data:()=>d==null?undefined:JSON.parse(JSON.stringify(d)),metadata:{fromCache:false}});
   const doc=p=>({get:async()=>mk(p.split('/').pop(),await call('get',p)),set:async d=>{den();await call('set',p,JSON.parse(JSON.stringify(d)))},delete:async()=>{den();await call('del',p)},
     onSnapshot(fn){let last;const t=setInterval(async()=>{const d=await call('get',p),j=JSON.stringify(d);if(j!==last){last=j;fn(mk(p.split('/').pop(),d))}},120);return()=>clearInterval(t)}});
@@ -30,6 +31,7 @@ async function open(b,uid,o={}){
   const ctx=await b.newContext({viewport:o.vp||{width:390,height:844}});
   await ctx.exposeFunction('__store',(op,p,d)=>{if(op==='get')return store.get(p)??null;if(op==='set'){store.set(p,d);return true}if(op==='del'){store.delete(p);return true}
     if(op==='list')return [...store].filter(([k])=>k.startsWith(p+'/')&&k.split('/').length===p.split('/').length+1).map(([k,v])=>[k.split('/').pop(),v])});
+  if(o.flaky)await ctx.addInitScript(()=>{window.__flaky=true});
   if(!o.noClaude)await ctx.addInitScript(fakeRuntime,{uid,can:o.can===undefined?true:o.can,deny:!!o.deny});
   const p=await ctx.newPage();p.on('pageerror',e=>errors.push(`${uid}: ${e.message}`));
   await p.goto(base+'/index.html');await p.waitForTimeout(1200);return p;
@@ -96,7 +98,7 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
 
     await test('visitors without save access get a clear message and write nothing',async()=>{
       const v=await open(b,'viewer-3',{can:false});
-      assert(/owner/.test(await v.textContent('#onlineFoot')));
+      assert(/edit access/.test(await v.textContent('#onlineFoot')));
       await v.click('#createOnline');await v.waitForTimeout(250);if(await v.$('#askNick')){await v.fill('#askNick','Vic');await v.click('#okNick');await v.waitForTimeout(200)}
       if(!(await v.$('.alert'))){await v.click('#createOnline');await v.waitForTimeout(250)}
       assert(/isn.t available/.test(await v.textContent('.alert h4')));assert(!store.has('players/viewer-3'))});
@@ -106,6 +108,11 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
       await d.click('#createOnline');await d.waitForTimeout(200);if(await d.$('#askNick')){await d.fill('#askNick','Dee');await d.click('#okNick');await d.waitForTimeout(250)}
       if(!(await d.$('.alert'))){await d.click('#createOnline');await d.waitForTimeout(300)}
       assert(/isn.t available/.test(await d.textContent('.alert h4')))});
+
+    await test('a temporary store error is retried once',async()=>{
+      const f=await open(b,'flaky-7',{flaky:true});
+      await f.click('#createOnline');await f.waitForTimeout(200);if(await f.$('#askNick')){await f.fill('#askNick','Flo');await f.click('#okNick')}
+      await f.waitForSelector('#lobby .code',{timeout:5000});assert(!(await f.$('.alert')),'no error shown')});
 
     await test('rude leaderboard names show as Player',async()=>{
       store.set('players/rude-9',{nick:'fuck you',high:999,games:3});
