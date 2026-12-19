@@ -151,6 +151,8 @@ button.rowi:active{background:var(--fill)}
 .cell .tile{position:absolute;inset:0;width:auto;z-index:1}
 .cell.cur{outline:2px solid var(--tint);outline-offset:-2px}
 .cell.cur::after{content:attr(data-arrow);position:absolute;inset:0;display:grid;place-items:center;border-radius:2px;background:color-mix(in srgb,var(--tint) 82%,transparent);color:#fff;font:700 max(10px,calc(var(--cell)*.62))/1 var(--font);z-index:2;pointer-events:none}
+.cell.cur.full{outline:0;z-index:3}.cell.cur.full .tile::after{content:"";position:absolute;inset:-2px;border-radius:16%;box-shadow:0 0 0 max(2.5px,calc(var(--cell)*.1)) var(--tint);opacity:1;pointer-events:none}
+.cell.cur.full::after{inset:auto;right:-4px;top:-4px;width:max(14px,calc(var(--cell)*.5));height:max(14px,calc(var(--cell)*.5));border-radius:50%;font-size:max(9px,calc(var(--cell)*.34));box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .cell.path{box-shadow:inset 0 0 0 max(1.5px,calc(var(--cell)*.06)) color-mix(in srgb,var(--tint) 60%,transparent)}
 .cell.over{filter:brightness(1.15);box-shadow:inset 0 0 0 2px var(--accent)}
 

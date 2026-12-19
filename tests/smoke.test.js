@@ -83,6 +83,29 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
       await p.click('#grid .cell[data-i="110"]');assert.deepStrictEqual(await cur(),[110,'→'],'next to a letter across → across');
       await p.click('#grid .cell[data-i="96"]');assert.deepStrictEqual(await cur(),[96,'↓'],'above a letter → down')});
 
+    await test('a word can start from a letter already on the board',async()=>{
+      // A saved game with CAT across the centre (squares 111 to 113) and a known rack
+      const board='.'.repeat(111)+'CAT'+'.'.repeat(111);
+      const game={mode:'claude',diff:'casual',board,bag:'EEIOUNRSTL'.split(''),players:[{name:'You',score:5,rack:'RONSEDI'.split('')},{name:'Claude',score:0,rack:'AEIOURS'.split(''),claude:true}],
+        turn:0,log:[{p:1,w:'CAT',pts:5}],passes:0,last:[111,112,113],over:false,hints:3,reveal:true,best:{}};
+      const ctx=await b.newContext({viewport:{width:390,height:844}});await ctx.addInitScript(fakeRuntime);
+      await ctx.addInitScript(g=>{if(!sessionStorage.x){sessionStorage.x=1;localStorage.setItem('tw.game',JSON.stringify(g))}},game);
+      const p=await ctx.newPage();p.on('pageerror',e=>errors.push('letter: '+e.message));await p.goto(base+'/index.html');await p.waitForTimeout(800);
+      await p.click('#contBtn');await p.waitForTimeout(300);
+      const cur=()=>p.$eval('#grid .cell.cur',c=>[+c.dataset.i,c.dataset.arrow,c.classList.contains('full')]);
+      await p.click('#grid .cell[data-i="112"]');
+      assert.deepStrictEqual(await cur(),[112,'↓',true],'a letter in an across word starts down');
+      assert(await p.$('#preview.dirbar'),'direction choice shows');assert(await p.$('#grid .cell[data-i="127"].path'),'path starts after the letter');
+      const tid=l=>p.$eval(`#rack [aria-label="Tile ${l}"]`,e=>e.dataset.tid);
+      await p.click(`#rack [data-tid="${await tid('N')}"]`);await p.click(`#rack [data-tid="${await tid('D')}"]`);
+      const at=await p.$$eval('#grid .tile.pend',x=>x.map(e=>[+e.closest('.cell').dataset.i,e.textContent.trim()[0]]).sort((a,b)=>a[0]-b[0]));
+      assert.deepStrictEqual(at,[[127,'N'],[142,'D']],'AND goes down from the A');
+      await p.click('#aRecall');await p.click('#grid .cell[data-i="113"]');assert.deepStrictEqual(await cur(),[113,'↓',true]);
+      await p.click('#grid .cell[data-i="113"]');assert.deepStrictEqual(await cur(),[113,'→',true],'tapping the letter again flips direction');
+      await p.click(`#rack [data-tid="${await tid('S')}"]`);
+      assert.deepStrictEqual(await p.$$eval('#grid .tile.pend',x=>x.map(e=>+e.closest('.cell').dataset.i)),[114],'CATS: the S goes after the T');
+      await ctx.close()});
+
     await test('two bad words lose the turn',async()=>{
       const p=await open(b,'solo-2');await p.click('#playClaude');await p.waitForTimeout(400);
       if(await moves(p))await p.waitForFunction(()=>!document.querySelector('.dots'),null,{timeout:20000});

@@ -86,21 +86,28 @@ function renderBoard(dropIdx=[]){
     else if(hm.has(i)){const p=hm.get(i);h=tileHTML(p.l,p.b,'ghost')}
     else{const p=S.PREM[i];h=p&&i!==112?LAB[p]:''}
     if(c._h!==h){c.innerHTML=h;c._h=h}
-    c.classList.toggle('cur',!!(cursor&&cursor.i===i&&!pm.has(i)));
+    c.classList.toggle('cur',!!(cursor&&cursor.i===i&&!pm.has(i)));c.classList.toggle('full',ch!=='.');
     c.classList.toggle('path',path.has(i));
     if(cursor&&cursor.i===i)c.dataset.arrow=cursor.d==='h'?'→':'↓';
   }
 }
 function occ(i){return st.board[i]!=='.'||pending.some(p=>p.i===i)}
 // The empty squares the remaining rack tiles would fill, in the cursor's direction
-function cursorPath(){
-  const out=new Set();if(!cursor||!myTurn()||occ(cursor.i))return out;
-  const s=cursor.d==='h'?1:15;let left=tray.length-pending.length-1,j=cursor.i;
-  while(left>0){const nx=j+s;if((cursor.d==='h'&&nx%15===0)||nx>=225)break;j=nx;if(!occ(j)){out.add(j);left--}}
+// The next n empty squares from the cursor in its direction, the cursor's own square first if empty.
+// The cursor can sit on a letter already on the board, to start a word from it.
+function emptyAhead(n){
+  const out=[];if(!cursor)return out;const s=cursor.d==='h'?1:15;let j=cursor.i;
+  for(;;){if(!occ(j)){out.push(j);if(out.length>=n)break}const nx=j+s;if((cursor.d==='h'&&nx%15===0)||nx>=225)break;j=nx}
   return out}
-// Across if the square touches a letter to its left or right, down if above or below
+const cursorTarget=()=>{const a=emptyAhead(1);return a.length?a[0]:-1};
+function cursorPath(){
+  if(!cursor||!myTurn())return new Set();
+  return new Set(emptyAhead(tray.length-pending.length).filter(j=>j!==cursor.i))}
+// On an empty square: across if it touches a letter to its left or right, down if above or below.
+// On a letter: the other way from the word it is part of, since the squares along that word are taken.
 function autoDir(i,prev){const c=i%15,
   h=(c>0&&occ(i-1))||(c<14&&occ(i+1)),v=(i>=15&&occ(i-15))||(i<210&&occ(i+15));
+  if(occ(i))return h&&!v?'v':v&&!h?'h':prev||'h';
   return h&&!v?'h':v&&!h?'v':prev||'h'}
 function setDir(d){if(!cursor)return;cursor.d=d;renderBoard();if(!pending.length)preview()}
 function syncTray(force){
@@ -292,7 +299,7 @@ async function preview(){
   const el=$('preview'),seq=++previewSeq;lastValid=null;
   if(!st||!pending.length){
     const mine=st&&!st.done&&!st.over&&st.reveal!==false&&myTurn();
-    if(mine&&cursor&&!occ(cursor.i)){el.className='preview matcard dirbar';el.innerHTML=`<div class="seg" role="group" aria-label="Direction"><button data-d="h" aria-pressed="${cursor.d==='h'}">→ Across</button><button data-d="v" aria-pressed="${cursor.d==='v'}">↓ Down</button></div><span>Tap your tiles</span>`}
+    if(mine&&cursor&&cursorTarget()>=0){el.className='preview matcard dirbar';el.innerHTML=`<div class="seg" role="group" aria-label="Direction"><button data-d="h" aria-pressed="${cursor.d==='h'}">→ Across</button><button data-d="v" aria-pressed="${cursor.d==='v'}">↓ Down</button></div><span>Tap your tiles</span>`}
     else{el.className='preview matcard tip';el.textContent=mine?'Tap a square, then tap your tiles':''}
     renderButtons();return}
   const res=S.analyze(st.board.split(''),plOf());
@@ -419,15 +426,16 @@ document.addEventListener('pointercancel',()=>{if(drag){if(drag.clone)drag.clone
 function tapTile(id,fromBoard){
   if(fromBoard){const p=pending.find(x=>x.id===id);if(p&&cursor)cursor.i=p.i;recall(id);return}
   selected=selected===id?null:id;
-  if(selected&&cursor&&myTurn()&&st.board[cursor.i]==='.'&&!pending.some(p=>p.i===cursor.i)){const i=cursor.i;advance();placeTile(id,i);return}
+  const i=selected&&cursor&&myTurn()?cursorTarget():-1;
+  if(i>=0){cursor.i=i;advance();placeTile(id,i);return}
   renderRack();
 }
 $('grid').addEventListener('click',e=>{
   const c=e.target.closest('.cell');if(!c||e.target.closest('[data-tid]'))return;
   const i=+c.dataset.i,empty=st.board[i]==='.'&&!pending.some(p=>p.i===i);
   if(empty&&S.PREM[i]&&!(selected&&myTurn()))showBonus(i);else hideBonus();
-  if(!myTurn()||st.board[i]!=='.')return;
-  if(selected){placeTile(selected,i);return}
+  if(!myTurn())return;
+  if(selected&&st.board[i]==='.'){placeTile(selected,i);return}
   if(cursor&&cursor.i===i)cursor.d=cursor.d==='h'?'v':'h';else cursor={i,d:autoDir(i,cursor&&cursor.d)};
   renderBoard();if(!pending.length)preview();
 });
@@ -446,8 +454,8 @@ document.addEventListener('keydown',e=>{
     const L=k.toUpperCase(),free=tray.filter(t=>!pending.some(p=>p.id===t.id));
     let t=free.find(x=>x.l===L);if(!t){t=free.find(x=>x.l==='?');if(t)t.as=L}
     if(!t){toast(`No ${L} on your rack`,1200);return}
-    if(st.board[cursor.i]!=='.'||pending.some(p=>p.i===cursor.i))return;
-    const i=cursor.i;typed.push(t.id);advance();placeTile(t.id,i);
+    const i=cursorTarget();if(i<0)return;
+    cursor.i=i;typed.push(t.id);advance();placeTile(t.id,i);
   }
 });
 $('rack').addEventListener('keydown',e=>{const t=e.target.closest('[data-tid]');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();tapTile(t.dataset.tid,false)}});
