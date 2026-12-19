@@ -44,7 +44,7 @@ function newGame(mode,opts={}){
   const players=mode==='claude'?[{name:me.nick||'You',score:0,rack:[]},{name:'Claude',score:0,rack:[],claude:true}]:opts.names.map(n=>({name:n,score:0,rack:[]}));
   players.forEach(p=>draw(p.rack,bag));
   st={mode,diff,board:'.'.repeat(225),bag,players,turn:0,log:[],passes:0,last:[],over:false,hints:3,reveal:mode!=='local',best:{}};
-  tray=[];pending=[];openGame();
+  tray=[];pending=[];cursor=null;openGame();preview();
   if(mode==='claude')say(pickLine('hello'));
 }
 function gameTitle(){return st.mode==='claude'?`vs Claude · ${st.diff[0].toUpperCase()+st.diff.slice(1)}`:st.mode==='local'?'Pass and play':`Daily #${dayNo(st.date)}`}
@@ -78,7 +78,7 @@ function buildGrid(){
   $('grid').innerHTML=h;$('grid').querySelectorAll('.cell').forEach(c=>cells.push(c));
 }
 function renderBoard(dropIdx=[]){
-  const bd=st.board,pm=new Map(pending.map(p=>[p.i,p])),hm=new Map((hint||[]).map(p=>[p.i,p])),bad=lastValid&&lastValid.bad;
+  const bd=st.board,pm=new Map(pending.map(p=>[p.i,p])),path=cursorPath(),hm=new Map((hint||[]).map(p=>[p.i,p])),bad=lastValid&&lastValid.bad;
   for(let i=0;i<225;i++){
     const c=cells[i],ch=bd[i];let h='';
     if(ch!=='.'){const l=ch.toUpperCase();h=tileHTML(l,ch!==l,(st.last.includes(i)?'last ':'')+(dropIdx.includes(i)?'drop':''))}
@@ -87,9 +87,22 @@ function renderBoard(dropIdx=[]){
     else{const p=S.PREM[i];h=p&&i!==112?LAB[p]:''}
     if(c._h!==h){c.innerHTML=h;c._h=h}
     c.classList.toggle('cur',!!(cursor&&cursor.i===i&&!pm.has(i)));
+    c.classList.toggle('path',path.has(i));
     if(cursor&&cursor.i===i)c.dataset.arrow=cursor.d==='h'?'→':'↓';
   }
 }
+function occ(i){return st.board[i]!=='.'||pending.some(p=>p.i===i)}
+// The empty squares the remaining rack tiles would fill, in the cursor's direction
+function cursorPath(){
+  const out=new Set();if(!cursor||!myTurn()||occ(cursor.i))return out;
+  const s=cursor.d==='h'?1:15;let left=tray.length-pending.length-1,j=cursor.i;
+  while(left>0){const nx=j+s;if((cursor.d==='h'&&nx%15===0)||nx>=225)break;j=nx;if(!occ(j)){out.add(j);left--}}
+  return out}
+// Across if the square touches a letter to its left or right, down if above or below
+function autoDir(i,prev){const c=i%15,
+  h=(c>0&&occ(i-1))||(c<14&&occ(i+1)),v=(i>=15&&occ(i-15))||(i<210&&occ(i+15));
+  return h&&!v?'h':v&&!h?'v':prev||'h'}
+function setDir(d){if(!cursor)return;cursor.d=d;renderBoard();if(!pending.length)preview()}
 function syncTray(force){
   const v=viewer();const rack=v>=0&&st.players[v]?st.players[v].rack:[];
   const cur=tray.map(t=>t.l).sort().join(''),want=[...rack].sort().join('');
@@ -277,7 +290,11 @@ function askBlank(cb){
 const plOf=()=>pending.map(p=>{const t=tray.find(x=>x.id===p.id);return{i:p.i,l:t.as||t.l,b:t.l==='?'}});
 async function preview(){
   const el=$('preview'),seq=++previewSeq;lastValid=null;
-  if(!st||!pending.length){el.className='preview matcard tip';el.textContent=st&&st.mode==='daily'&&!st.done?'Drag tiles to the board, or tap a square and type':'';renderButtons();return}
+  if(!st||!pending.length){
+    const mine=st&&!st.done&&!st.over&&st.reveal!==false&&myTurn();
+    if(mine&&cursor&&!occ(cursor.i)){el.className='preview matcard dirbar';el.innerHTML=`<div class="seg" role="group" aria-label="Direction"><button data-d="h" aria-pressed="${cursor.d==='h'}">→ Across</button><button data-d="v" aria-pressed="${cursor.d==='v'}">↓ Down</button></div><span>Tap your tiles</span>`}
+    else{el.className='preview matcard tip';el.textContent=mine?'Tap a square, then tap your tiles':''}
+    renderButtons();return}
   const res=S.analyze(st.board.split(''),plOf());
   if(!res.ok){el.className='preview matcard err';el.textContent=res.err;renderBoard();renderButtons();return}
   const u=st.mode==='daily'?0:badUsed(),lf=MAX_BAD-u;el.className='preview matcard';el.innerHTML=`<span>${esc(res.words.map(w=>w.w).join(', '))}</span><span class="pts">${res.score}</span>${u?`<span class="tries">${lf} ${lf===1?'try':'tries'} left</span>`:''}`;
@@ -400,7 +417,7 @@ document.addEventListener('pointerup',e=>{
 });
 document.addEventListener('pointercancel',()=>{if(drag){if(drag.clone)drag.clone.remove();drag.el.classList.remove('dragging');drag=null}});
 function tapTile(id,fromBoard){
-  if(fromBoard){recall(id);return}
+  if(fromBoard){const p=pending.find(x=>x.id===id);if(p&&cursor)cursor.i=p.i;recall(id);return}
   selected=selected===id?null:id;
   if(selected&&cursor&&myTurn()&&st.board[cursor.i]==='.'&&!pending.some(p=>p.i===cursor.i)){const i=cursor.i;advance();placeTile(id,i);return}
   renderRack();
@@ -411,9 +428,10 @@ $('grid').addEventListener('click',e=>{
   if(empty&&S.PREM[i]&&!(selected&&myTurn()))showBonus(i);else hideBonus();
   if(!myTurn()||st.board[i]!=='.')return;
   if(selected){placeTile(selected,i);return}
-  if(cursor&&cursor.i===i)cursor.d=cursor.d==='h'?'v':'h';else cursor={i,d:cursor?cursor.d:'h'};
-  renderBoard();
+  if(cursor&&cursor.i===i)cursor.d=cursor.d==='h'?'v':'h';else cursor={i,d:autoDir(i,cursor&&cursor.d)};
+  renderBoard();if(!pending.length)preview();
 });
+$('preview').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b)setDir(b.dataset.d)});
 function advance(){if(!cursor)return;const s=cursor.d==='h'?1:15;let j=cursor.i;
   for(;;){const nx=j+s;if(cursor.d==='h'&&nx%15===0)return;if(nx>=225)return;j=nx;if(st.board[j]==='.'&&!pending.some(p=>p.i===j))break}cursor.i=j}
 document.addEventListener('keydown',e=>{

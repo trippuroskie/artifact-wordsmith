@@ -150,7 +150,8 @@ button.rowi:active{background:var(--fill)}
 .cell.star::before{content:"";width:55%;height:55%;background:var(--lab);clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%);opacity:.9}
 .cell .tile{position:absolute;inset:0;width:auto;z-index:1}
 .cell.cur{outline:2px solid var(--tint);outline-offset:-2px}
-.cell.cur::after{content:attr(data-arrow);position:absolute;right:1px;top:0;color:var(--tint);font-size:calc(var(--cell)*.42)}
+.cell.cur::after{content:attr(data-arrow);position:absolute;inset:0;display:grid;place-items:center;border-radius:2px;background:color-mix(in srgb,var(--tint) 82%,transparent);color:#fff;font:700 max(10px,calc(var(--cell)*.62))/1 var(--font);z-index:2;pointer-events:none}
+.cell.path{box-shadow:inset 0 0 0 max(1.5px,calc(var(--cell)*.06)) color-mix(in srgb,var(--tint) 60%,transparent)}
 .cell.over{filter:brightness(1.15);box-shadow:inset 0 0 0 2px var(--accent)}
 
 /* ---------- game screen ---------- */
@@ -213,6 +214,8 @@ button.rowi:active{background:var(--fill)}
 .preview .pts{display:inline-grid;place-items:center;min-width:34px;height:26px;padding:0 9px;border-radius:13px;background:var(--fill);color:inherit;font-weight:600;font-variant-numeric:tabular-nums}
 .preview.err{color:var(--red);padding-right:14px}
 .preview.tip{color:var(--label2);padding-right:14px;font-weight:500}
+.preview.dirbar{padding:3px 14px 3px 3px;gap:10px;color:var(--label2);font-weight:500}
+.preview.dirbar .seg{flex:none}.preview.dirbar .seg button{min-height:28px;padding:0 12px;font-size:13.5px;color:var(--label);white-space:nowrap}
 .rack{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(4px,1.4vw,9px);padding:clamp(8px,1.6vw,12px) clamp(10px,2.4vw,16px) clamp(12px,2.2vw,16px);border-radius:12px;background:linear-gradient(180deg,var(--frame2),var(--frame));box-shadow:inset 0 2px 1px rgba(255,255,255,.25),inset 0 -6px 0 rgba(0,0,0,.25),0 12px 22px rgba(0,0,0,.4);width:100%;max-width:500px;justify-self:center;position:relative}
 .slot{aspect-ratio:1;border-radius:14%;background:rgba(0,0,0,.18);box-shadow:inset 0 2px 3px rgba(0,0,0,.3);container-type:inline-size}
 .slot .tile{--cell:100cqi}

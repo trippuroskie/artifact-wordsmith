@@ -13,6 +13,7 @@ A crossword tile word game that runs as a Claude artifact. Place lettered tiles 
 - **Daily board**: one rack, one shot, with streaks and Wordle-style share text.
 - **Six table themes**: walnut, midnight, marble, matcha, seaside, diner.
 - **iOS-style interface**: tab bar, bottom sheets, alerts and banners.
+- **Tap to place**: tap a square, choose Across or Down (it guesses from the letters nearby), then tap your tiles in order. You can still drag them or type.
 - **Words are checked only when you press Play.** Two bad words in a turn and you lose that turn.
 - **Score celebrations** that grow with the score: Nice, Great!, Excellent!, and Spectacular! or Bingo!
 - Tap a bonus square to see what it does. Tap Claude's message for the chat history.
@@ -55,6 +56,7 @@ node tests/smoke.test.js    # plays the game in Chromium with a simulated claude
 The smoke test needs Playwright with Chromium (`npm i -D playwright && npx playwright install chromium`). It checks:
 
 - Playing a word celebrates it, and Claude answers.
+- Tapping a square and then tiles places them in order, Across or Down.
 - Two bad words lose the turn.
 - Bonus-square popups explain each square.
 - Claude's messages don't move the board, and the history opens.

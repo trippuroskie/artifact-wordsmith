@@ -47,6 +47,30 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
       await p.click('#aPlay');await p.waitForSelector('.cel',{timeout:3000});
       await p.waitForFunction(()=>[...document.querySelectorAll('#log li')].filter(x=>x.querySelector('b')).length>=2&&!document.querySelector('.dots'),null,{timeout:20000})});
 
+    await test('tap a square, pick a direction, then tap tiles to place them',async()=>{
+      const p=await open(b,'tap-1');await p.click('#playClaude');await p.waitForTimeout(400);
+      if(await moves(p))await p.waitForFunction(()=>!document.querySelector('.dots'),null,{timeout:20000});
+      if(await p.$$eval('#grid .tile',x=>x.length))return console.log('   (skipped: Claude opened, board not empty)');
+      assert(/Tap a square/.test(await p.textContent('#preview')),'tip shows on your turn');
+      const cur=()=>p.$eval('#grid .cell.cur',c=>[+c.dataset.i,c.dataset.arrow]);
+      await p.click('#grid .cell[data-i="111"]');
+      assert.deepStrictEqual(await cur(),[111,'→']);assert(await p.$('#preview.dirbar'),'direction choice shows');
+      assert(await p.$('#grid .cell[data-i="112"].path'),'across path is outlined');
+      await p.click('#preview [data-d="v"]');
+      assert.deepStrictEqual(await cur(),[111,'↓']);assert(await p.$('#grid .cell[data-i="126"].path')&&!await p.$('#grid .cell[data-i="112"].path'),'path follows direction');
+      const ids=await p.$$eval('#rack [data-tid]',x=>x.filter(e=>!/blank/.test(e.getAttribute('aria-label'))).map(e=>e.dataset.tid));
+      for(const id of ids.slice(0,3))await p.click(`#rack [data-tid="${id}"]`);
+      const at=await p.$$eval('#grid .tile.pend',x=>x.map(e=>[+e.closest('.cell').dataset.i,e.dataset.tid]).sort((a,b)=>a[0]-b[0]));
+      assert.deepStrictEqual(at,[[111,ids[0]],[126,ids[1]],[141,ids[2]]],'tiles go down in the order tapped');
+      assert.deepStrictEqual(await cur(),[156,'↓'],'cursor moves on');
+      await p.click(`#grid .cell[data-i="126"] .tile`);
+      assert.deepStrictEqual(await cur(),[126,'↓'],'taking a tile back puts the cursor there');
+      await p.click(`#rack [data-tid="${ids[3]}"]`);
+      assert.strictEqual(await p.$eval('#grid .cell[data-i="126"] .tile',e=>e.dataset.tid),ids[3]);
+      await p.click('#aRecall');await p.click(`#rack [data-tid="${ids[0]}"]`);await p.click('#grid .cell[data-i="111"]');
+      await p.click('#grid .cell[data-i="110"]');assert.deepStrictEqual(await cur(),[110,'→'],'next to a letter across → across');
+      await p.click('#grid .cell[data-i="96"]');assert.deepStrictEqual(await cur(),[96,'↓'],'above a letter → down')});
+
     await test('two bad words lose the turn',async()=>{
       const p=await open(b,'solo-2');await p.click('#playClaude');await p.waitForTimeout(400);
       if(await moves(p))await p.waitForFunction(()=>!document.querySelector('.dots'),null,{timeout:20000});
