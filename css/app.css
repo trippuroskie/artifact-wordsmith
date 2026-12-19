@@ -47,6 +47,9 @@ svg{flex:none}
 .rowi.dim .t{opacity:.5}.rowi.dim .ico{filter:grayscale(1);opacity:.6}
 .sechead{font-size:20px;font-weight:700;margin:26px 4px 8px;letter-spacing:.01em}
 .secfoot{font-size:13px;color:var(--label2);margin:7px 16px 0}
+.ghlink{display:flex;align-items:center;justify-content:center;gap:6px;width:max-content;margin:22px auto 8px;padding:7px 12px;border-radius:16px;color:var(--label2);font-size:13px;font-weight:500;text-decoration:none}
+.ghlink svg{width:16px;height:16px;fill:currentColor}.ghlink:hover,.ghlink:active{background:var(--fill);color:var(--label)}
+a.rowi{text-decoration:none;color:inherit}.ghrow .ico svg{width:17px;height:17px;fill:#fff}.ghrow .ext{width:16px;height:16px;color:var(--label3,var(--label2));flex:none}
 .group{background:var(--card);border-radius:12px;overflow:hidden}
 .rowi{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:0 0 0 16px;border:0;background:none;text-align:left;font-size:17px;position:relative}
 .rowi>.in{flex:1;display:flex;align-items:center;gap:8px;min-height:48px;padding:10px 16px 10px 0;border-bottom:.5px solid var(--sep)}
