@@ -2,7 +2,26 @@
 const S=shared();
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LS={get(k,d){try{const v=localStorage.getItem('tw.'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('tw.'+k,JSON.stringify(v))}catch{}}};
+/* Saved data. Reads and writes go through an in-memory copy, so the game still works for the visit when the
+   claude.ai frame blocks this browser's storage. Keys in SYNCED also carry a save time, and save.js copies
+   them to the player's Claude account. */
+const SYNCED=['me','game','scene','sound','diff','recorded'];
+const LS=(()=>{
+  const mem={};let ok=true,stamps={};
+  const raw=k=>{try{return localStorage.getItem('tw.'+k)}catch{ok=false;return null}};
+  const put=(k,v)=>{try{localStorage.setItem('tw.'+k,v);if(localStorage.getItem('tw.'+k)!==v)ok=false}catch{ok=false}};
+  put('probe','1');
+  try{stamps=JSON.parse(raw('stamps')||'{}')||{}}catch{}
+  const L={
+    get(k,d){if(!(k in mem))mem[k]=raw(k);const v=mem[k];if(v==null)return d;try{return JSON.parse(v)}catch{return d}},
+    // t is given only when the value came from the account, so it is not sent back there
+    set(k,v,t){const j=JSON.stringify(v===undefined?null:v);mem[k]=j;put(k,j);
+      if(SYNCED.includes(k)){stamps[k]=t||Date.now();put('stamps',JSON.stringify(stamps));if(!t&&L.onSet)L.onSet(k)}},
+    has:k=>L.get(k,undefined)!==undefined,
+    stamp:k=>stamps[k]||0,
+    ok:()=>ok,
+    onSet:null};
+  return L})();
 const coord=i=>'ABCDEFGHIJKLMNO'[i%15]+(1+(i/15|0));
 const COLORS=['#ff9500','#007aff','#34c759','#af52de'];
 const CLAUDE='#d97757';
@@ -35,9 +54,12 @@ const call=async(t,d)=>{await dict;return rawCall(t,d)};
 
 /* ---------- themes ---------- */
 const SCENES=[['walnut','Walnut'],['midnight','Midnight'],['marble','Marble'],['matcha','Tea house'],['seaside','Seaside'],['diner','Diner']];
-let scene=LS.get('scene',matchMedia('(prefers-color-scheme: dark)').matches?'midnight':'walnut');
-const setScene=s=>{scene=s;document.documentElement.dataset.scene=s;LS.set('scene',s)};
-setScene(scene);
+let scene=LS.get('scene','walnut');
+// Dark-mode devices used to start on Midnight, and that was saved as if chosen: move them to Walnut once.
+if(!LS.get('sceneV',0)){LS.set('sceneV',1);if(scene==='midnight'){scene='walnut';LS.set('scene',scene)}}
+// Saves only when the player picks a theme, so loading the page never overwrites a choice made on another device
+const setScene=(s,save=true)=>{scene=s;document.documentElement.dataset.scene=s;if(save)LS.set('scene',s)};
+setScene(scene,false);
 
 /* ---------- sheets, alerts, banners ---------- */
 const X='<svg viewBox="0 0 12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 1l10 10M11 1 1 11"/></svg>';
@@ -67,7 +89,7 @@ const GH_ICON='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 
 $('btnSettings').onclick=()=>{
   sheet('Settings',`<div class="sechead" style="margin-top:4px">Table theme</div><div class="themes">${SCENES.map(([k,n])=>`<button class="sw" data-scene="${k}" aria-pressed="${k===scene}"><div class="pv"><div><i style="background:var(--tw)"></i><i style="background:var(--dw)"></i><i style="background:var(--tl)"></i><i style="background:var(--dl)"></i><i style="background:linear-gradient(160deg,var(--tile1),var(--tile2));box-shadow:0 1px 0 var(--edge)"></i><i style="background:var(--cell)"></i></div></div>${n}</button>`).join('')}</div>
   <div class="sechead">General</div><div class="group"><label class="rowi"><span class="in"><span class="t">Sounds</span><input type="checkbox" class="switch" id="sSound" ${soundOn?'checked':''}></span></label><label class="rowi"><span class="in"><span class="t">Name</span><input type="text" id="sNick" maxlength="16" placeholder="Add a name" value="${esc(me.nick)}"></span></label></div>
-  <div class="secfoot">Your name appears in your games and in what you share. It stays on this device.</div>
+  <div class="secfoot">Your name appears in your games and in what you share, and is saved with your progress.</div>
   <div class="sechead">About</div><div class="group"><a class="rowi ghrow" href="${REPO_URL}" target="_blank" rel="noopener noreferrer"><span class="ico" style="background:#24292f">${GH_ICON}</span><span class="in"><span class="t">Source code<small>Open source on GitHub, MIT License</small></span><svg class="ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></span></a></div>`);
   $('sbody').querySelectorAll('.sw').forEach(b=>b.onclick=()=>{setScene(b.dataset.scene);$('sbody').querySelectorAll('.sw').forEach(x=>x.setAttribute('aria-pressed',x===b))});
   $('sSound').onchange=e=>{soundOn=e.target.checked;LS.set('sound',soundOn);clack()};

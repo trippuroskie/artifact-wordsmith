@@ -27,7 +27,8 @@ A crossword tile word game that runs as a Claude artifact. Place lettered tiles 
 | `js/engine.js` | Rules, scoring, dictionary and move generation. It runs on the page, inside the background worker that finds Claude's moves, and in Node for tests. |
 | `js/core.js` | Shared helpers, dates, worker and dictionary loading, themes, sheets/alerts/banners, settings |
 | `js/fx.js` | Tile sounds, chimes, haptics, confetti, fireworks and score celebrations |
-| `js/stats.js` | The player's name, stats, daily results and streak, saved on the device |
+| `js/stats.js` | The player's name, stats, daily results and streak |
+| `js/save.js` | Saves progress to the player's Claude account when they may save there, with the browser as a local copy |
 | `js/app.js` | Navigation, home, game state, board, Claude opponent, moves, daily board, input and start-up |
 | `words.txt` | 170,303 words. Uppercase lines are the "common" tier that Claude and the daily board use. |
 | `thumb.jpg` | 1200×630 link-preview image |
@@ -62,8 +63,12 @@ The smoke test needs Playwright with Chromium (`npm i -D playwright && npx playw
 - Claude's messages don't move the board, and the history opens.
 - The tiles-left counter shows only the number.
 - Pass and play hides each player's tiles until they tap.
-- There are no online games or leaderboards, and the page never asks for shared storage.
-- The daily board locks in, saves on the device, and builds the share text.
+- There are no online games or leaderboards, and progress is saved only in the player's private area.
+- Progress saved to the account comes back in a fresh browser.
+- A player who may not save to the account keeps progress in the browser.
+- With browser storage blocked, the game still works and says it cannot save.
+- Walnut is the default theme, even in dark mode.
+- The daily board locks in, saves, and builds the share text.
 - The game works with no claude.ai runtime.
 
 ## Updating the artifact
@@ -76,8 +81,9 @@ The page declares these artifact capabilities:
 
 - `sample`: asks Claude to choose a move and write a line of chat.
 - `ui`: the page draws its own header.
+- `db` and `user`: save each player's stats, streak, settings and game in progress to their own `data/users/<id>/` area, which nobody else can read, not even the artifact's owner. Nothing is shared between players.
 
-There is no shared database. Stats, streaks and saved games stay in each player's browser, so the game works the same for every visitor, whatever their access to the page.
+Saving to the account works for signed-in players who may save on the artifact: its owner, Editors and Contributors. Viewers, Commenters and visitors on a public link can't save there, so their progress stays in the browser, which claude.ai may block or clear. The Profile tab says where progress is being saved.
 
 ## Word list
 

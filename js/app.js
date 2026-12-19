@@ -454,6 +454,14 @@ $('rack').addEventListener('keydown',e=>{const t=e.target.closest('[data-tid]');
 
 /* ---------- boot ---------- */
 renderHero();renderHome();navScroll();
+// Progress saved to the account on another device, or before this browser's copy was cleared
+cloudStart(keys=>{
+  if(keys.includes('me'))me={...ME0,...LS.get('me',{})};
+  if(keys.includes('scene'))setScene(LS.get('scene','walnut'),false);
+  if(keys.includes('sound'))soundOn=LS.get('sound',true);
+  if(keys.includes('diff')){diff=LS.get('diff','balanced');$('diff').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===diff))}
+  if(screen==='home'){renderHero();renderHome();renderStats()}
+});
 const hot=window.claude&&window.claude.hot;
 function start(data){
   if(data&&data.screen==='game'&&data.game&&(data.game.mode==='claude'||data.game.mode==='local')){st=data.game;tray=[];pending=[];openGame();preview();if(st.mode==='claude'){say(pickLine('mid'));if(st.players[st.turn].claude&&!st.over)setTimeout(claudeTurn,400)}}

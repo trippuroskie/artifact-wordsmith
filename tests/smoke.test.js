@@ -13,12 +13,24 @@ function fakeRuntime(){
   window.__used=[];
   window.claude={use:async n=>{window.__used.push(n);await new Promise(r=>setTimeout(r,50));
     if(n==='sample'){const f=async()=>({text:''});f.json=async()=>({pick:1,say:'Your move.'});return f}
+    // A private account store, when the test gives one (see open's o.db)
+    if(n==='db'&&window.__dbGet)return {doc:path=>({path,
+      get:async()=>{const v=await window.__dbGet(path);return {id:path.split('/').pop(),exists:v!=null,data:()=>v??undefined,metadata:{fromCache:false,hasPendingWrites:false}}},
+      set:async body=>{const r=await window.__dbSet(path,JSON.parse(JSON.stringify(body)));if(r&&r.err)throw {code:r.err,message:r.err}}})};
+    if(n==='user'&&window.__dbGet)return {id:async()=>'u_test',can:async()=>window.__canWrite===undefined?true:window.__canWrite,isOwner:async()=>true};
     return null}};
 }
+// A stand-in for the claude.ai database: a Map shared by browser contexts, like one account on several devices
+function account(o={}){const m=new Map();m.refuse=!!o.refuse;m.canWrite=o.canWrite;return m}
 
 let base;const errors=[];
 async function open(b,uid,o={}){
   const ctx=await b.newContext({viewport:o.vp||{width:390,height:844}});
+  if(o.db){const m=o.db;
+    await ctx.exposeFunction('__dbGet',path=>m.has(path)?m.get(path):null);
+    await ctx.exposeFunction('__dbSet',(path,body)=>{if(m.refuse)return {err:'invalid_argument'};m.set(path,body);return null});
+    if(m.canWrite!==undefined)await ctx.addInitScript(v=>{window.__canWrite=v},m.canWrite)}
+  if(o.noStorage)await ctx.addInitScript(()=>{for(const k of['localStorage','sessionStorage'])Object.defineProperty(window,k,{get(){throw new DOMException('blocked','SecurityError')}})});
   if(!o.noClaude)await ctx.addInitScript(fakeRuntime);
   const p=await ctx.newPage();p.on('pageerror',e=>errors.push(`${uid}: ${e.message}`));
   await p.goto(base+'/index.html');await p.waitForTimeout(1200);return p;
@@ -107,14 +119,49 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
       await type(p,anyWord(await rack(p)));await p.click('#aPlay');await p.waitForSelector('.cel',{timeout:3000});await p.waitForTimeout(400);
       assert(/Ben.s turn/.test(await p.textContent('#reveal')),'tiles hidden for the next player')});
 
-    await test('no online games or leaderboards, and no shared storage',async()=>{
-      const p=await open(b,'solo-5');
+    await test('no online games or leaderboards, and nothing saved where others can read it',async()=>{
+      const acct=account();const p=await open(b,'solo-5',{db:acct});
       assert(!(await p.$('#createOnline'))&&!(await p.$('#joinOnlineRow')),'no online rows');
       await p.click('.tabbar button:nth-child(3)');assert(!(await p.$('#lb'))&&!(await p.$('#lbTabs')),'no leaderboard');
       await p.click('.tabbar button:nth-child(2)');assert(!(await p.$('#lbDaily')),'no daily leaderboard');
       await p.click('.tabbar button:nth-child(1)');await p.click('#playClaude');await p.waitForTimeout(400);
       await type(p,anyWord(await rack(p)));await p.click('#aPlay');await p.waitForTimeout(1500);
-      const used=await p.evaluate(()=>window.__used);assert(!used.includes('db')&&!used.includes('user'),'asked for '+used.join(','))});
+      await p.waitForTimeout(800);
+      assert(acct.size>0,'progress was saved to the account');
+      for(const k of acct.keys())assert(k.startsWith('data/users/u_test/'),'saved outside the player\'s private area: '+k)});
+
+    await test('progress is saved to the account and comes back in a fresh browser',async()=>{
+      const acct=account();
+      const p=await open(b,'acct-1',{db:acct});
+      await p.click('.tabbar button:nth-child(3)');await p.fill('#nick','Tess');await p.press('#nick','Tab');
+      assert(/Claude account/.test(await p.textContent('#saveNote')),'says progress goes to the account: '+await p.textContent('#saveNote'));
+      await p.click('.tabbar button:nth-child(1)');await p.click('#playClaude');await p.waitForTimeout(400);
+      if(!await moves(p)){await type(p,anyWord(await rack(p)));await p.click('#aPlay')}
+      await p.waitForFunction(()=>[...document.querySelectorAll('#log li')].filter(x=>x.querySelector('b')).length>=1&&!document.querySelector('.dots'),null,{timeout:20000});
+      await p.click('#back');await p.waitForTimeout(800);
+      assert.strictEqual(acct.get('data/users/u_test/me').v.nick,'Tess');assert(acct.get('data/users/u_test/game').v.board,'game saved');
+      await p.context().close();
+      const q=await open(b,'acct-2',{db:acct});await q.waitForTimeout(600);  // a new browser: nothing saved locally
+      assert(!await q.$eval('#contWrap',e=>e.hidden),'game in progress is offered');
+      await q.click('.tabbar button:nth-child(3)');assert.strictEqual(await q.inputValue('#nick'),'Tess');
+      await q.click('.tabbar button:nth-child(1)');await q.click('#contBtn');await q.waitForTimeout(300);
+      assert(await q.$$eval('#grid .tile',x=>x.length)>0,'the saved board comes back');await q.context().close()});
+
+    await test('a player who may not save to the account keeps progress in the browser',async()=>{
+      const acct=account({refuse:true,canWrite:null});const p=await open(b,'acct-3',{db:acct});
+      await p.click('.tabbar button:nth-child(3)');await p.fill('#nick','Viewer');await p.press('#nick','Tab');await p.waitForTimeout(800);
+      assert.strictEqual(acct.size,0);assert(/this browser only/.test(await p.textContent('#saveNote')),await p.textContent('#saveNote'));
+      await p.reload();await p.waitForTimeout(800);await p.click('.tabbar button:nth-child(3)');assert.strictEqual(await p.inputValue('#nick'),'Viewer');
+      await p.context().close()});
+
+    await test('blocked browser storage: the game still works and says it cannot save',async()=>{
+      const p=await open(b,'nostore',{noStorage:true});
+      await p.click('#playClaude');await p.waitForTimeout(400);
+      if(!await moves(p)){await type(p,anyWord(await rack(p)));await p.click('#aPlay')}
+      await p.waitForFunction(()=>[...document.querySelectorAll('#log li')].filter(x=>x.querySelector('b')).length>=1&&!document.querySelector('.dots'),null,{timeout:20000});
+      await p.click('#back');await p.waitForTimeout(300);
+      assert(!await p.$eval('#contWrap',e=>e.hidden),'continue is offered for the visit');
+      await p.click('.tabbar button:nth-child(3)');assert(/not letting the game save/.test(await p.textContent('#saveNote')));await p.context().close()});
 
     await test('daily board locks in, saves on this device, and shares',async()=>{
       const p=await open(b,'daily-6');await p.click('.tabbar button:nth-child(2)');await p.click('#playDaily');
@@ -125,6 +172,15 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
       await p.click('#aPlay');await p.waitForSelector('.alert');await p.click('.alert [data-ab]:last-child');await p.waitForSelector('.cel',{timeout:3000});
       const me=await p.evaluate(()=>JSON.parse(localStorage.getItem('tw.me')));assert.strictEqual(me.dailyPct,100);assert.strictEqual(me.streak,1);
       await p.waitForSelector('.sheet',{timeout:4000});assert(/Wordsmith Daily #\d+/.test(await p.evaluate(()=>dailyShare())),'share text')});
+
+    await test('walnut is the default theme, even in dark mode',async()=>{
+      const sceneWith=async init=>{const ctx=await b.newContext({colorScheme:'dark'});await ctx.addInitScript(fakeRuntime);
+        if(init)await ctx.addInitScript(init);const p=await ctx.newPage();p.on('pageerror',e=>errors.push('theme: '+e.message));
+        await p.goto(base+'/index.html');await p.waitForTimeout(600);const s=await p.evaluate(()=>document.documentElement.dataset.scene);await ctx.close();return s};
+      assert.strictEqual(await sceneWith(),'walnut','new player');
+      assert.strictEqual(await sceneWith(()=>{if(!sessionStorage.x){sessionStorage.x=1;localStorage.setItem('tw.scene','"midnight"')}}),'walnut','old automatic midnight moves to walnut');
+      assert.strictEqual(await sceneWith(()=>{if(!sessionStorage.x){sessionStorage.x=1;localStorage.setItem('tw.scene','"midnight"');localStorage.setItem('tw.sceneV','1')}}),'midnight','a midnight picked since stays');
+      assert.strictEqual(await sceneWith(()=>{if(!sessionStorage.x){sessionStorage.x=1;localStorage.setItem('tw.scene','"marble"')}}),'marble','a chosen theme stays')});
 
     await test('works without the claude.ai runtime (desktop)',async()=>{
       const p=await open(b,'local-6',{noClaude:true,vp:{width:1280,height:900}});await p.click('#playClaude');await p.waitForTimeout(400);
