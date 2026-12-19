@@ -13,7 +13,7 @@ A crossword tile word game that runs as a Claude artifact. Place lettered tiles 
 - **Daily board**: one rack, one shot, with streaks and Wordle-style share text.
 - **Six table themes**: walnut, midnight, marble, matcha, seaside, diner.
 - **iOS-style interface**: tab bar, bottom sheets, alerts and banners.
-- **Tap to place**: tap a square, or a letter already on the board, choose Across or Down (it guesses from the letters nearby), then tap your tiles in order. You can still drag them or type.
+- **Tap to place**: tap a square, or a letter already on the board, set the direction with the arrow button (it guesses from the letters nearby), then tap your tiles in order. You can still drag them or type.
 - **Words are checked only when you press Play.** Two bad words in a turn and you lose that turn.
 - **Score celebrations** that grow with the score: Nice, Great!, Excellent!, and Spectacular! or Bingo!
 - Tap a bonus square to see what it does. Tap Claude's message for the chat history.

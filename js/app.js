@@ -299,7 +299,11 @@ async function preview(){
   const el=$('preview'),seq=++previewSeq;lastValid=null;
   if(!st||!pending.length){
     const mine=st&&!st.done&&!st.over&&st.reveal!==false&&myTurn();
-    if(mine&&cursor&&cursorTarget()>=0){el.className='preview matcard dirbar';el.innerHTML=`<div class="seg" role="group" aria-label="Direction"><button data-d="h" aria-pressed="${cursor.d==='h'}">→ Across</button><button data-d="v" aria-pressed="${cursor.d==='v'}">↓ Down</button></div><span>Tap your tiles</span>`}
+    if(mine&&cursor&&cursorTarget()>=0){
+      // One button: the arrow points the way your tiles will go, and turns when tapped
+      let bt=el.querySelector('.dirbtn');
+      if(!bt||!el.classList.contains('dirbar')){el.className='preview matcard dirbar';el.innerHTML=`<button class="dirbtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>`;bt=el.firstChild}
+      bt.classList.toggle('down',cursor.d==='v');bt.setAttribute('aria-label',cursor.d==='h'?'Across. Tap to go down':'Down. Tap to go across')}
     else{el.className='preview matcard tip';el.textContent=mine?'Tap a square, then tap your tiles':''}
     renderButtons();return}
   const res=S.analyze(st.board.split(''),plOf());
@@ -439,7 +443,7 @@ $('grid').addEventListener('click',e=>{
   if(cursor&&cursor.i===i)cursor.d=cursor.d==='h'?'v':'h';else cursor={i,d:autoDir(i,cursor&&cursor.d)};
   renderBoard();if(!pending.length)preview();
 });
-$('preview').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b)setDir(b.dataset.d)});
+$('preview').addEventListener('click',e=>{if(e.target.closest('.dirbtn')&&cursor)setDir(cursor.d==='h'?'v':'h')});
 function advance(){if(!cursor)return;const s=cursor.d==='h'?1:15;let j=cursor.i;
   for(;;){const nx=j+s;if(cursor.d==='h'&&nx%15===0)return;if(nx>=225)return;j=nx;if(st.board[j]==='.'&&!pending.some(p=>p.i===j))break}cursor.i=j}
 document.addEventListener('keydown',e=>{

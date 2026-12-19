@@ -68,7 +68,8 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
       await p.click('#grid .cell[data-i="111"]');
       assert.deepStrictEqual(await cur(),[111,'→']);assert(await p.$('#preview.dirbar'),'direction choice shows');
       assert(await p.$('#grid .cell[data-i="112"].path'),'across path is outlined');
-      await p.click('#preview [data-d="v"]');
+      assert(!/Tap your tiles/.test(await p.textContent('#preview')),'no words beside the arrow');
+      await p.click('#preview .dirbtn');
       assert.deepStrictEqual(await cur(),[111,'↓']);assert(await p.$('#grid .cell[data-i="126"].path')&&!await p.$('#grid .cell[data-i="112"].path'),'path follows direction');
       const ids=await p.$$eval('#rack [data-tid]',x=>x.filter(e=>!/blank/.test(e.getAttribute('aria-label'))).map(e=>e.dataset.tid));
       for(const id of ids.slice(0,3))await p.click(`#rack [data-tid="${id}"]`);
