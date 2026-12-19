@@ -39,7 +39,9 @@ async function open(b,uid,o={}){
 const rack=async p=>(await p.$$eval('#rack .tile b',x=>x.map(e=>e.textContent))).map(s=>/^[a-z]$/i.test(s.trim())?s.trim().toLowerCase():'?');
 function find(rk,good,len=3){for(let a=0;a<rk.length;a++)for(let c=0;c<rk.length;c++)for(let d=0;d<(len===3?rk.length:1);d++){
   const ks=len===3?[a,c,d]:[a,c];if(new Set(ks).size<ks.length)continue;const w=ks.map(k=>rk[k]).join('');if(!w.includes('?')&&WORDS.has(w)===good)return w}return null}
-const anyWord=rk=>{const w=find(rk,true,3)||find(rk,true,2);assert(w,'no playable word in rack '+rk.join(''));return w};
+// A word the rack can play. A random rack can have none (all consonants): then give the player a known rack.
+async function anyWord(p){const rk=await rack(p),w=find(rk,true,3)||find(rk,true,2);if(w)return w;
+  await p.evaluate(()=>{st.players[st.turn].rack=['C','A','T','S','R','E','N'];syncTray(true);render()});return 'cat'}
 async function type(p,w,at=111){await p.click(`#grid .cell[data-i="${at}"]`);for(const ch of w)await p.keyboard.press(ch);await p.waitForTimeout(250)}
 const moves=p=>p.$$eval('#log li',l=>l.filter(x=>x.querySelector('b')).length);
 
@@ -54,7 +56,7 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
   try{
     await test('a real word plays, celebrates, and Claude answers',async()=>{
       const p=await open(b,'solo-1');await p.click('#playClaude');await p.waitForTimeout(400);
-      const w=anyWord(await rack(p));await type(p,w);
+      const w=await anyWord(p);await type(p,w);
       assert(!/word list/i.test(await p.textContent('#preview')),'preview must not check words before Play');
       await p.click('#aPlay');await p.waitForSelector('.cel',{timeout:3000});
       await p.waitForFunction(()=>[...document.querySelectorAll('#log li')].filter(x=>x.querySelector('b')).length>=2&&!document.querySelector('.dots'),null,{timeout:20000})});
@@ -140,7 +142,7 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
       const p=await open(b,'local-1');await p.click('#playLocal');await p.waitForSelector('#goLocal');
       await p.fill('#pn0','Ana');await p.fill('#pn1','Ben');await p.click('#goLocal');await p.waitForTimeout(300);
       assert(/Ana.s turn/.test(await p.textContent('#reveal')),'first player cover');await p.click('#reveal');await p.waitForTimeout(200);
-      await type(p,anyWord(await rack(p)));await p.click('#aPlay');await p.waitForSelector('.cel',{timeout:3000});await p.waitForTimeout(400);
+      await type(p,await anyWord(p));await p.click('#aPlay');await p.waitForSelector('.cel',{timeout:3000});await p.waitForTimeout(400);
       assert(/Ben.s turn/.test(await p.textContent('#reveal')),'tiles hidden for the next player')});
 
     await test('no online games or leaderboards, and nothing saved where others can read it',async()=>{
@@ -149,7 +151,7 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
       await p.click('.tabbar button:nth-child(3)');assert(!(await p.$('#lb'))&&!(await p.$('#lbTabs')),'no leaderboard');
       await p.click('.tabbar button:nth-child(2)');assert(!(await p.$('#lbDaily')),'no daily leaderboard');
       await p.click('.tabbar button:nth-child(1)');await p.click('#playClaude');await p.waitForTimeout(400);
-      await type(p,anyWord(await rack(p)));await p.click('#aPlay');await p.waitForTimeout(1500);
+      await type(p,await anyWord(p));await p.click('#aPlay');await p.waitForTimeout(1500);
       await p.waitForTimeout(800);
       assert(acct.size>0,'progress was saved to the account');
       for(const k of acct.keys())assert(k.startsWith('data/users/u_test/'),'saved outside the player\'s private area: '+k)});
@@ -160,7 +162,7 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
       await p.click('.tabbar button:nth-child(3)');await p.fill('#nick','Tess');await p.press('#nick','Tab');
       assert(/Claude account/.test(await p.textContent('#saveNote')),'says progress goes to the account: '+await p.textContent('#saveNote'));
       await p.click('.tabbar button:nth-child(1)');await p.click('#playClaude');await p.waitForTimeout(400);
-      if(!await moves(p)){await type(p,anyWord(await rack(p)));await p.click('#aPlay')}
+      if(!await moves(p)){await type(p,await anyWord(p));await p.click('#aPlay')}
       await p.waitForFunction(()=>[...document.querySelectorAll('#log li')].filter(x=>x.querySelector('b')).length>=1&&!document.querySelector('.dots'),null,{timeout:20000});
       await p.click('#back');await p.waitForTimeout(800);
       assert.strictEqual(acct.get('data/users/u_test/me').v.nick,'Tess');assert(acct.get('data/users/u_test/game').v.board,'game saved');
@@ -181,7 +183,7 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
     await test('blocked browser storage: the game still works and says it cannot save',async()=>{
       const p=await open(b,'nostore',{noStorage:true});
       await p.click('#playClaude');await p.waitForTimeout(400);
-      if(!await moves(p)){await type(p,anyWord(await rack(p)));await p.click('#aPlay')}
+      if(!await moves(p)){await type(p,await anyWord(p));await p.click('#aPlay')}
       await p.waitForFunction(()=>[...document.querySelectorAll('#log li')].filter(x=>x.querySelector('b')).length>=1&&!document.querySelector('.dots'),null,{timeout:20000});
       await p.click('#back');await p.waitForTimeout(300);
       assert(!await p.$eval('#contWrap',e=>e.hidden),'continue is offered for the visit');
@@ -208,7 +210,7 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
 
     await test('works without the claude.ai runtime (desktop)',async()=>{
       const p=await open(b,'local-6',{noClaude:true,vp:{width:1280,height:900}});await p.click('#playClaude');await p.waitForTimeout(400);
-      if(!(await p.$$eval('#grid .tile',x=>x.length))){await type(p,anyWord(await rack(p)));await p.click('#aPlay')}
+      if(!(await p.$$eval('#grid .tile',x=>x.length))){await type(p,await anyWord(p));await p.click('#aPlay')}
       await p.waitForFunction(()=>[...document.querySelectorAll('#log li')].filter(x=>x.querySelector('b')).length>=2,null,{timeout:20000})});
 
     assert.deepStrictEqual(errors,[],'page errors');
