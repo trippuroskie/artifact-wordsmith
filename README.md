@@ -1,8 +1,10 @@
 # Wordsmith
 
+[![Play Wordsmith](https://img.shields.io/badge/Play-Wordsmith-d97757?style=for-the-badge)](https://claude.ai/artifact/BJBsyyFQaKvAwcy8yfMa6K)
+
 A crossword tile word game that runs as a Claude artifact. Place lettered tiles on a 15×15 board with bonus squares, build words, and score points.
 
-![Wordsmith](thumb.jpg)
+[![Wordsmith](thumb.jpg)](https://claude.ai/artifact/BJBsyyFQaKvAwcy8yfMa6K)
 
 ## Features
 
