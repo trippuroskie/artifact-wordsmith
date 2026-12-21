@@ -25,7 +25,7 @@ function account(o={}){const m=new Map();m.refuse=!!o.refuse;m.canWrite=o.canWri
 
 let base;const errors=[];
 async function open(b,uid,o={}){
-  const ctx=await b.newContext({viewport:o.vp||{width:390,height:844}});
+  const ctx=await b.newContext({viewport:o.vp||{width:390,height:844},...(o.touch?{hasTouch:true,isMobile:true}:{})});
   if(o.db){const m=o.db;
     await ctx.exposeFunction('__dbGet',path=>m.has(path)?m.get(path):null);
     await ctx.exposeFunction('__dbSet',(path,body)=>{if(m.refuse)return {err:'invalid_argument'};m.set(path,body);return null});
@@ -68,7 +68,8 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
       assert(/Tap a square/.test(await p.textContent('#preview')),'tip shows on your turn');
       const cur=()=>p.$eval('#grid .cell.cur',c=>[+c.dataset.i,c.dataset.arrow]);
       await p.click('#grid .cell[data-i="111"]');
-      assert.deepStrictEqual(await cur(),[111,'→']);assert(await p.$('#preview.dirbar'),'direction choice shows');
+      assert.deepStrictEqual(await cur(),[111,'→']);
+      assert(!await p.$eval('#bw',e=>e.classList.contains('zoomed')),'a mouse does not zoom the board');assert(await p.$('#preview.dirbar'),'direction choice shows');
       assert(await p.$('#grid .cell[data-i="112"].path'),'across path is outlined');
       assert(!/Tap your tiles/.test(await p.textContent('#preview')),'no words beside the arrow');
       await p.click('#preview .dirbtn');
@@ -85,6 +86,37 @@ let passed=0;async function test(name,fn){await fn();passed++;console.log('ok -'
       await p.click('#aRecall');await p.click(`#rack [data-tid="${ids[0]}"]`);await p.click('#grid .cell[data-i="111"]');
       await p.click('#grid .cell[data-i="110"]');assert.deepStrictEqual(await cur(),[110,'→'],'next to a letter across → across');
       await p.click('#grid .cell[data-i="96"]');assert.deepStrictEqual(await cur(),[96,'↓'],'above a letter → down')});
+
+    await test('on a touch screen the board zooms in to big squares, follows the tiles and zooms out after the move',async()=>{
+      const p=await open(b,'zoom-1',{touch:true});await p.tap('#playClaude');await p.waitForTimeout(400);
+      await p.evaluate(()=>{st.players[st.turn].rack=['C','A','T','S','R','E','N'];syncTray(true);render()});
+      const zoomed=()=>p.$eval('#bw',e=>e.classList.contains('zoomed'));
+      const size=()=>p.$eval('#grid .cell[data-i="112"]',c=>c.getBoundingClientRect().width);
+      const inView=i=>p.evaluate(i=>{const c=document.querySelector(`#grid .cell[data-i="${i}"]`).getBoundingClientRect(),v=document.getElementById('bscroll').getBoundingClientRect();
+        return c.left>=v.left-1&&c.right<=v.right+1&&c.top>=v.top-1&&c.bottom<=v.bottom+1},i);
+      const pend=()=>p.$$eval('#grid .tile.pend',x=>x.map(e=>+e.closest('.cell').dataset.i).sort((a,b)=>a-b));
+      const tapTile=async l=>{await p.tap(`#rack [data-tid="${await p.$eval(`#rack [aria-label="Tile ${l}"]`,e=>e.dataset.tid)}"]`);await p.waitForTimeout(150)};
+      const small=await size();assert(small<30,`squares start small (${small}px)`);
+      await p.tap('#grid .cell[data-i="112"]');await p.waitForTimeout(400);
+      assert(await zoomed(),'the first tap zooms in');const big=await size();assert(big>=42&&big<=48,`zoomed squares are about 44px (${big}px)`);
+      assert(await p.$('#grid .cell[data-i="112"].cur')&&await inView(112),'the tapped square has the cursor and is in view');
+      assert(await p.isVisible('#zoomCtl'),'the map shows');
+      await p.tap('#zoomCtl');await p.waitForTimeout(400);
+      assert(!await zoomed()&&Math.abs(await size()-small)<.5,'the map zooms back out');
+      // With a tile picked first, the zooming tap places nothing: a finger can land on the square next door
+      await p.keyboard.press('Escape');await tapTile('C');
+      await p.tap('#grid .cell[data-i="112"]');await p.waitForTimeout(400);
+      assert(await zoomed(),'zooms in');assert.deepStrictEqual(await pend(),[],'nothing placed by the zooming tap');
+      await p.tap('#grid .cell[data-i="112"]');await p.waitForTimeout(200);assert.deepStrictEqual(await pend(),[112],'the next tap places it');
+      // Scrolled away, the board brings the next square back into view as tiles go down
+      await p.evaluate(()=>document.getElementById('bscroll').scrollTo(0,0));await p.waitForTimeout(200);
+      for(const l of 'ATS')await tapTile(l);await p.waitForTimeout(500);
+      assert.deepStrictEqual(await pend(),[112,113,114,115],'CATS goes across');
+      assert(await inView(116),'the next square is in view');
+      await p.tap('#aPlay');await p.waitForSelector('#bw:not(.zoomed)',{timeout:3000});await p.waitForTimeout(400);
+      assert(Math.abs(await size()-small)<.5,'the board is back to full view after the move');
+      await p.waitForFunction(()=>!document.querySelector('.dots'),null,{timeout:20000});
+      await p.context().close()});
 
     await test('a word can start from a letter already on the board',async()=>{
       // A saved game with CAT across the centre (squares 111 to 113) and a known rack

@@ -85,7 +85,7 @@
     <div class="col">
       <div class="matcard scorebar" id="scores"></div>
       <div id="chatWrap" hidden><button class="chat" id="bubble" type="button" aria-label="Claude says. Tap for recent messages"></button></div>
-      <div class="boardwrap" id="bw"><div class="grid" id="grid" role="grid" aria-label="Board"></div></div>
+      <div class="boardwrap" id="bw"><div class="bscroll" id="bscroll"><div class="grid" id="grid" role="grid" aria-label="Board"></div></div><button class="zoomctl" id="zoomCtl" type="button" hidden aria-label="Zoom out to see the whole board"><canvas id="zoomMap" aria-hidden="true"></canvas><span class="zi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5M7.5 10.5h6"/></svg></span></button></div>
       <div class="preview matcard" id="preview"></div>
       <div class="rack" id="rack"></div>
       <div class="tools" id="actions">

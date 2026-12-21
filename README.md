@@ -14,6 +14,7 @@ A crossword tile word game that runs as a Claude artifact. Place lettered tiles 
 - **Six table themes**: walnut, midnight, marble, matcha, seaside, diner.
 - **iOS-style interface**: tab bar, bottom sheets, alerts and banners.
 - **Tap to place**: tap a square, or a letter already on the board, set the direction with the arrow button (it guesses from the letters nearby), then tap your tiles in order. You can still drag them or type.
+- **Zoom on a phone**: on a touch screen, the first tap on the board zooms it in until the squares are 44px, centred on that square. The board scrolls under your finger, keeps the next square in view as your tiles go down, and zooms back out when the turn ends. The small map in the corner shows where you are; tap it to see the whole board. Boards whose squares are already big enough, such as on an iPad, don't zoom.
 - **Words are checked only when you press Play.** Two bad words in a turn and you lose that turn.
 - **Score celebrations** that grow with the score: Nice, Great!, Excellent!, and Spectacular! or Bingo!
 - Tap a bonus square to see what it does. Tap Claude's message for the chat history.
@@ -58,6 +59,7 @@ The smoke test needs Playwright with Chromium (`npm i -D playwright && npx playw
 
 - Playing a word celebrates it, and Claude answers.
 - Tapping a square and then tiles places them in order, Across or Down.
+- On a touch screen the board zooms in to 44px squares, places nothing on the zooming tap, follows the tiles, and zooms out after the move. A mouse doesn't zoom it.
 - A word can start from a letter already on the board.
 - Two bad words lose the turn.
 - Bonus-square popups explain each square.

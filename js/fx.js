@@ -33,7 +33,7 @@ function firework(x,y,colors){spawn(x,y,46,{colors,speed:7.5,spread:Math.PI*2,g:
 function celebrate(res,pl){
   const pts=res.score,tier=res.bingo?CEL[3]:[...CEL].reverse().find(t=>pts>=t.min),cls=tier.cls,cols=PAL[cls];
   const rs=pl.map(t=>cells[t.i].getBoundingClientRect()),cx=rs.reduce((a,r)=>a+r.left+r.width/2,0)/rs.length,cy=rs.reduce((a,r)=>a+r.top+r.height/2,0)/rs.length;
-  const br=$('grid').getBoundingClientRect(),bx=br.left+br.width/2,by=br.top+br.height*.42;
+  const br=$('bw').getBoundingClientRect(),bx=br.left+br.width/2,by=br.top+br.height*.42;
   const b=document.createElement('div');b.className='cel '+cls;b.setAttribute('role','status');
   b.innerHTML=`<span class="cl">${res.bingo?'Bingo! All 7 tiles':tier.label}</span><span class="cp">+${pts}</span><span class="cw">${esc(res.words[0].w)}</span>`;
   b.style.left=bx+'px';b.style.top=by+'px';document.body.appendChild(b);setTimeout(()=>b.remove(),cls==='t4'?2600:cls==='t3'?2200:1800);

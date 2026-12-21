@@ -48,9 +48,9 @@ function newGame(mode,opts={}){
   if(mode==='claude')say(pickLine('hello'));
 }
 function gameTitle(){return st.mode==='claude'?`vs Claude · ${st.diff[0].toUpperCase()+st.diff.slice(1)}`:st.mode==='local'?'Pass and play':`Daily #${dayNo(st.date)}`}
-function openGame(){screen='game';$('tabs').hidden=true;$('game').hidden=false;$('back').hidden=false;document.body.classList.add('ingame');$('navTitle').textContent=gameTitle();$('navTitle').classList.add('on');scrollTo(0,0);navScroll();buildGrid();syncTray(true);render();save()}
+function openGame(){screen='game';$('tabs').hidden=true;$('game').hidden=false;$('back').hidden=false;document.body.classList.add('ingame');$('navTitle').textContent=gameTitle();$('navTitle').classList.add('on');scrollTo(0,0);navScroll();buildGrid();setZoom(false,null,false);syncTray(true);render();save()}
 function goHome(){
-  screen='home';hint=null;cursor=null;$('game').hidden=true;$('tabs').hidden=false;$('back').hidden=true;document.body.classList.remove('ingame');save();renderHome();showTab(tab)}
+  setZoom(false,null,false);screen='home';hint=null;cursor=null;$('game').hidden=true;$('tabs').hidden=false;$('back').hidden=true;document.body.classList.remove('ingame');save();renderHome();showTab(tab)}
 $('back').onclick=goHome;
 function save(){if(st&&st.mode!=='daily')LS.set('game',st)}
 
@@ -90,6 +90,7 @@ function renderBoard(dropIdx=[]){
     c.classList.toggle('path',path.has(i));
     if(cursor&&cursor.i===i)c.dataset.arrow=cursor.d==='h'?'→':'↓';
   }
+  if(zoomed){followCursor();drawMap()}
 }
 function occ(i){return st.board[i]!=='.'||pending.some(p=>p.i===i)}
 // The empty squares the remaining rack tiles would fill, in the cursor's direction
@@ -110,6 +111,74 @@ function autoDir(i,prev){const c=i%15,
   if(occ(i))return h&&!v?'v':v&&!h?'h':prev||'h';
   return h&&!v?'h':v&&!h?'v':prev||'h'}
 function setDir(d){if(!cursor)return;cursor.d=d;renderBoard();if(!pending.length)preview()}
+
+/* ---------- zoom ---------- */
+// On a phone the squares are 20 to 27px, smaller than a fingertip: Apple asks for 44pt tap targets.
+// So on a touch screen the first tap on the board zooms it in until squares are 44px, centred on that square.
+// The board then scrolls under your finger, keeps the next square in view as tiles go down,
+// and zooms back out when the turn ends. The map in the corner shows where you are and zooms out when tapped.
+const ZOOM_PX=44,ZOOM_MS=260,MAP_PX=58,bsc=$('bscroll'),touchUI=matchMedia('(pointer: coarse)');
+let zoomed=false,zf=1,zoomT=0,mapRaf=0,zoomW=0;
+function baseCell(){const w=cells.length?cells[0].offsetWidth:0;return w?w/(zoomed?zf:1):0}
+function zoomWanted(){const c=baseCell();return c?Math.min(2.4,ZOOM_PX/c):1}
+const canZoom=()=>touchUI.matches&&screen==='game'&&zoomWanted()>=1.25;
+function setZoom(on,i,animate=true){
+  if(on&&!canZoom())on=false;
+  if(!on&&!zoomed)return;
+  const g=$('grid'),z0=zoomed?zf:1,x0=bsc.scrollLeft,y0=bsc.scrollTop;
+  if(on)zf=zoomWanted();
+  zoomed=on;const z1=on?zf:1;
+  $('bw').classList.toggle('zoomed',on);$('bw').style.setProperty('--z',z1);
+  let x1=0,y1=0;
+  if(on&&i!=null){const c=cells[i];x1=c.offsetLeft+c.offsetWidth/2-bsc.clientWidth/2;y1=c.offsetTop+c.offsetHeight/2-bsc.clientHeight/2}
+  bsc.scrollLeft=x1;bsc.scrollTop=y1;x1=bsc.scrollLeft;y1=bsc.scrollTop;zoomW=bsc.clientWidth;
+  // The board is laid out at its new size at once; a transform makes it start as it looked and ease into place
+  clearTimeout(zoomT);g.style.transition='none';
+  if(animate&&!RM.matches&&z0!==z1){
+    g.style.transformOrigin='0 0';g.style.transform=`translate(${x1-x0}px,${y1-y0}px) scale(${z0/z1})`;
+    g.getBoundingClientRect();
+    g.style.transition=`transform ${ZOOM_MS}ms cubic-bezier(.2,.8,.2,1)`;g.style.transform='';
+    zoomT=setTimeout(()=>{g.style.transition='';g.style.transformOrigin='';drawMap()},ZOOM_MS+40);
+  }else{g.style.transform='';g.style.transformOrigin='';g.style.transition=''}
+  $('zoomCtl').hidden=!on;placeCtl();drawMap();
+}
+// The square the next tile goes on, or the cursor's own
+function zoomFocus(){const t=cursorTarget();return cells[t>=0?t:cursor.i]}
+// Keep that square in view with a square of room around it
+function followCursor(){
+  if(!zoomed||!cursor)return;
+  const c=zoomFocus(),w=c.offsetWidth,l=c.offsetLeft,t=c.offsetTop,W=bsc.clientWidth,H=bsc.clientHeight;
+  let x=bsc.scrollLeft,y=bsc.scrollTop;
+  if(l-w<x)x=l-w;else if(l+2*w>x+W)x=l+2*w-W;
+  if(t-w<y)y=t-w;else if(t+2*w>y+H)y=t+2*w-H;
+  if(Math.abs(x-bsc.scrollLeft)>.5||Math.abs(y-bsc.scrollTop)>.5)bsc.scrollTo({left:x,top:y,behavior:RM.matches?'auto':'smooth'});
+  placeCtl();
+}
+// The map sits top right, or top left when the cursor is under it
+function placeCtl(){
+  if(!zoomed)return;let left=false;
+  if(cursor){const c=zoomFocus(),x=c.offsetLeft-bsc.scrollLeft,y=c.offsetTop-bsc.scrollTop,r=MAP_PX+16;left=y<r&&x+c.offsetWidth>bsc.clientWidth-r}
+  $('zoomCtl').classList.toggle('left',left);
+}
+// The whole board in miniature, with the part in view outlined
+function drawMap(){
+  if(!zoomed||!st)return;cancelAnimationFrame(mapRaf);
+  mapRaf=requestAnimationFrame(()=>{
+    const cv=$('zoomMap'),d=devicePixelRatio||1,n=Math.round(MAP_PX*d);if(cv.width!==n)cv.width=cv.height=n;
+    const g=cv.getContext('2d'),cs=getComputedStyle($('bw')),v=k=>cs.getPropertyValue(k).trim(),s=n/15,pm=new Set(pending.map(p=>p.i));
+    const col={TW:v('--tw'),DW:v('--dw'),TL:v('--tl'),DL:v('--dl')},tile=v('--edge'),acc=v('--accent');
+    g.fillStyle=v('--board');g.fillRect(0,0,n,n);
+    // Bonus squares faint, so the words stand out; tiles in the darker colour of a tile's edge
+    for(let i=0;i<225;i++){const t=st.board[i]!=='.'||pm.has(i),k=S.PREM[i];if(!t&&!k)continue;
+      g.globalAlpha=t?1:.45;g.fillStyle=st.board[i]!=='.'?tile:pm.has(i)?acc:col[k];g.fillRect((i%15)*s+d*.5,(i/15|0)*s+d*.5,s-d,s-d)}
+    g.globalAlpha=1;
+    const W=bsc.scrollWidth,H=bsc.scrollHeight,x=bsc.scrollLeft/W*n,y=bsc.scrollTop/H*n,w=bsc.clientWidth/W*n,h=bsc.clientHeight/H*n;
+    g.fillStyle='rgba(10,132,255,.16)';g.fillRect(x,y,w,h);g.lineWidth=2*d;g.strokeStyle='#0a84ff';g.strokeRect(x+d,y+d,w-2*d,h-2*d);
+  });
+}
+bsc.addEventListener('scroll',()=>{drawMap();placeCtl()},{passive:true});
+$('zoomCtl').onclick=()=>setZoom(false);
+addEventListener('resize',()=>{if(zoomed&&bsc.clientWidth!==zoomW)setZoom(false,null,false)});
 function syncTray(force){
   const v=viewer();const rack=v>=0&&st.players[v]?st.players[v].rack:[];
   const cur=tray.map(t=>t.l).sort().join(''),want=[...rack].sort().join('');
@@ -233,7 +302,7 @@ function applyPlay(pi,pl,res){
   if(mine)celebrate(res,pl);
 }
 function finishTurn(drop,el,pts){
-  pending=[];hint=null;cursor=null;typed.length=0;syncTray(true);render(drop);preview();
+  setZoom(false);pending=[];hint=null;cursor=null;typed.length=0;syncTray(true);render(drop);preview();
   if(el&&pts!=null)popScore('+'+pts,el);
   save();
   if(!st.over&&st.mode==='claude'&&st.players[st.turn].claude)setTimeout(claudeTurn,250);
@@ -364,7 +433,7 @@ function confirmDaily(pl,res){
     me.dailyHist={...me.dailyHist,[t]:res.score};const ks=Object.keys(me.dailyHist).sort();while(ks.length>60)delete me.dailyHist[ks.shift()];
     saveMe();
     const bd=st.board.split('');for(const p of pl)bd[p.i]=p.b?p.l.toLowerCase():p.l;st.board=bd.join('');st.last=pl.map(p=>p.i);st.done=true;st.players[0].score=res.score;st.log=[{p:0,w:res.words[0].w,pts:res.score}];
-    pending=[];syncTray(true);render(st.last);preview();clack(pl.length);celebrate(res,pl);
+    setZoom(false);pending=[];syncTray(true);render(st.last);preview();clack(pl.length);celebrate(res,pl);
     if(res.score>=st.max){chime();confetti()}
     renderStats();setTimeout(showDaily,1700);
   }}]);
@@ -377,7 +446,7 @@ function showDaily(){
   const txt=dailyShare();
   sheet(`Daily #${dayNo(me.lastDaily)}`,`<h3 style="font-size:22px;margin-bottom:4px">${esc(verdict)}</h3><p>You scored <b style="color:var(--label)">${me.dailyScore}</b> of a possible ${me.dailyMax}. The top play was ${esc(b.word)} at ${coord(b.pl[0].i)}.</p><div class="meter"><div style="width:${pct}%"></div></div><div class="share" id="shareTxt"></div><button class="btn" id="copyD">Copy result</button><button class="btn tinted" id="showBest">Show the top play</button>`);
   $('shareTxt').textContent=txt;$('copyD').onclick=e=>copyText(txt,e.target);
-  $('showBest').onclick=()=>{closeSheet(true);hint=b.pl.filter(p=>st.board[p.i]==='.');renderBoard();toast(`${b.word}: ${b.score} points`,3500)};
+  $('showBest').onclick=()=>{closeSheet(true);setZoom(false);hint=b.pl.filter(p=>st.board[p.i]==='.');renderBoard();toast(`${b.word}: ${b.score} points`,3500)};
 }
 
 /* ---------- setup sheets ---------- */
@@ -407,6 +476,8 @@ document.addEventListener('pointermove',e=>{
   if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<6)return;
   if(!drag.moved){drag.moved=true;const r=drag.el.getBoundingClientRect(),w=Math.max(r.width,44);const c=drag.el.cloneNode(true);c.classList.add('dragclone');c.classList.remove('sel','pend','drop');c.style.width=w+'px';c.style.setProperty('--cell',w+'px');document.body.appendChild(c);drag.clone=c;drag.el.classList.add('dragging')}
   drag.clone.style.left=e.clientX+'px';drag.clone.style.top=e.clientY+'px';
+  if(zoomed){const r=bsc.getBoundingClientRect(),x=e.clientX,y=e.clientY,m=30;
+    if(x>r.left&&x<r.right&&y>r.top&&y<r.bottom)bsc.scrollBy(x<r.left+m?-8:x>r.right-m?8:0,y<r.top+m?-8:y>r.bottom-m?8:0)}
   document.querySelectorAll('.cell.over').forEach(x=>x.classList.remove('over'));
   const u=document.elementFromPoint(e.clientX,e.clientY),c=u&&u.closest('#grid .cell');if(c&&myTurn())c.classList.add('over');
 });
@@ -437,10 +508,13 @@ function tapTile(id,fromBoard){
 $('grid').addEventListener('click',e=>{
   const c=e.target.closest('.cell');if(!c||e.target.closest('[data-tid]'))return;
   const i=+c.dataset.i,empty=st.board[i]==='.'&&!pending.some(p=>p.i===i);
-  if(empty&&S.PREM[i]&&!(selected&&myTurn()))showBonus(i);else hideBonus();
+  // Zoomed out on a touch screen, a tap zooms in on that square and puts the cursor there, but places nothing:
+  // at this size a finger can land on the square next door
+  const zin=!zoomed&&myTurn()&&canZoom();if(zin)setZoom(true,i);
+  if(empty&&S.PREM[i]&&!(selected&&myTurn())){if(zin)setTimeout(()=>{if(zoomed)showBonus(i)},RM.matches?0:ZOOM_MS);else showBonus(i)}else hideBonus();
   if(!myTurn())return;
-  if(selected&&st.board[i]==='.'){placeTile(selected,i);return}
-  if(cursor&&cursor.i===i)cursor.d=cursor.d==='h'?'v':'h';else cursor={i,d:autoDir(i,cursor&&cursor.d)};
+  if(selected&&st.board[i]==='.'&&!zin){placeTile(selected,i);return}
+  if(cursor&&cursor.i===i&&!zin)cursor.d=cursor.d==='h'?'v':'h';else cursor={i,d:autoDir(i,cursor&&cursor.d)};
   renderBoard();if(!pending.length)preview();
 });
 $('preview').addEventListener('click',e=>{if(e.target.closest('.dirbtn')&&cursor)setDir(cursor.d==='h'?'v':'h')});
